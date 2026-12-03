@@ -1,0 +1,1 @@
+{"name":"math-strike","version":"0.1.0","private":true,"type":"module","scripts":{"dev":"node server/index.mjs","build":"tsc --noEmit && vite build","start":"NODE_ENV=production node server/index.mjs","test":"node --test tests/*.test.mjs"},"dependencies":{"phaser":"^3.90.0","ws":"^8.18.0"},"devDependencies":{"vite":"^6.0.0","typescript":"^5.7.0"}}

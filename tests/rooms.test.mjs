@@ -1,0 +1,7 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {WebSocket} from 'ws';
+const origin=process.env.TEST_ORIGIN||'ws://localhost:5173/room';
+function client(){const ws=new WebSocket(origin);const queue=[];ws.on('message',raw=>queue.push(JSON.parse(raw)));return {ws,queue};}
+async function receive(c,type){const until=Date.now()+5000;while(Date.now()<until){const i=c.queue.findIndex(m=>m.type===type);if(i>=0)return c.queue.splice(i,1)[0];await new Promise(r=>setTimeout(r,20));}throw Error('Timed out: '+type);}
+test('真实双客户端创建、加入、开始、同步及断线恢复大厅',async()=>{const a=client(),b=client();try{await receive(a,'hello');await receive(b,'hello');a.ws.send(JSON.stringify({type:'create'}));const room=await receive(a,'lobby');b.ws.send(JSON.stringify({type:'join',code:room.code}));assert.equal((await receive(b,'lobby')).players.length,2);a.ws.send(JSON.stringify({type:'start'}));await receive(a,'started');await receive(b,'started');const s=await receive(a,'state');assert.equal(s.state.players.length,2);assert.equal((await receive(b,'state')).state.stage,1);const c=client();await receive(c,'hello');c.ws.send(JSON.stringify({type:'join',code:room.code}));assert.match((await receive(c,'error')).message,/已满|已经开始/);c.ws.close();b.ws.close();await receive(a,'peer-left');const l=await receive(a,'lobby');if(l.players.length!==1)assert.equal((await receive(a,'lobby')).players.length,1);}finally{a.ws.close();b.ws.close();}});
