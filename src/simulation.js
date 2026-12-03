@@ -1,17 +1,56 @@
 export const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
-export function player(id,index=0){return {id,x:index?310:170,y:665,hp:100,maxHp:100,damage:10,rate:3,crew:1,shield:0,shot:0,kills:0,evolution:1};}
+export function player(id,index=0){return {id,x:index?310:170,y:665,hp:100,maxHp:100,damage:10,rate:3,crew:1,shield:0,hurtCooldown:0,shot:0,kills:0,evolution:1};}
 export function createState(ids=['solo'],stage=1){return {stage,time:0,status:'playing',players:ids.map(player),enemies:[],bullets:[],gates:[],effects:[],score:0,spawn:0,gate:1,serial:0,bossSpawned:false};}
-export const gateTypes=[{symbol:'+',label:'队友 +2',color:0x50edbc,kind:'crew'},{symbol:'×',label:'伤害 ×1.5',color:0xd4a0ff,kind:'damage'},{symbol:'−',label:'受伤 −20%',color:0x69c7ff,kind:'shield'},{symbol:'÷',label:'间隔 ÷1.3',color:0xffcc71,kind:'rate'}];
+export const gateTypes=[{symbol:'+',label:'队友 +2',color:0x50edbc,kind:'crew'},{symbol:'×',label:'伤害 ×1.5',color:0xd4a0ff,kind:'damage'},{symbol:'−',label:'受伤 −20%',color:0x69c7ff,kind:'shield'},{symbol:'÷',label:'攻速 +30%',color:0xffcc71,kind:'rate'}];
 export function applyBuff(p,kind){if(kind==='crew')p.crew=Math.min(15,p.crew+2);if(kind==='damage')p.damage=Math.min(200,p.damage*1.5);if(kind==='shield')p.shield=Math.min(.75,p.shield+.2);if(kind==='rate')p.rate=Math.min(12,p.rate*1.3);p.evolution=Math.min(4,1+Math.floor((p.crew-1)/4)+(p.damage>=22?1:0));}
+// 固定时间曲线：玩家拿到强力增益后仍能享受优势，敌人不会按当前战力追涨。
+export function difficulty(stage,time,playerCount=1){
+ const progress=clamp((time-6)/34,0,1);
+ const level=1+Math.max(0,stage-1)*.18;
+ const team=1+Math.max(0,playerCount-1)*.3;
+ return {
+  normalHp:Math.round(18*(1+3*progress**1.5)*level*team),
+  eliteHp:Math.round(45*(1+2.5*progress**1.5)*level*team),
+  normalSpeed:52+38*progress+Math.min(18,(stage-1)*2),
+  eliteSpeed:40+25*progress+Math.min(12,(stage-1)*1.5),
+  spawnInterval:(1.7-1.05*progress)/(1+Math.max(0,playerCount-1)*.25),
+  eliteChance:time<12?0:.08+.2*clamp((time-12)/28,0,1),
+  damageScale:1+Math.max(0,stage-1)*.08,
+  bossHp:Math.round(850*level*(1+Math.max(0,playerCount-1)*.65)),
+ };
+}
+function hurt(p,damage){
+ if(p.hp<=0||p.hurtCooldown>0)return;
+ p.hp=Math.max(0,p.hp-damage*(1-p.shield));
+ p.hurtCooldown=.65;
+}
 function fx(s,x,y,text,color=0x50edbc){s.effects.push({id:++s.serial,x,y,text,color,life:1.2});}
 export function step(s,dt,inputs={}){
  if(s.status!=='playing')return;s.time+=dt;s.effects.forEach(e=>e.life-=dt);s.effects=s.effects.filter(e=>e.life>0);
- for(const p of s.players){if(p.hp<=0)continue;const i=inputs[p.id]||{};if(Number.isFinite(i.x))p.x=clamp(i.x,53,427);if(Number.isFinite(i.y))p.y=clamp(i.y,450,735);p.shot-=dt;if(p.shot<=0){p.shot=1/p.rate;const count=Math.min(5,p.crew);for(let j=0;j<count;j++)s.bullets.push({x:p.x+(j-(count-1)/2)*12,y:p.y-25,v:0,owner:p.id,damage:p.damage*(1+(p.crew-count)*.12)});}}
- s.spawn-=dt;if(s.spawn<=0&&!s.bossSpawned){s.spawn=Math.max(.38,1.2-s.stage*.1-s.time*.009);const elite=Math.random()<.18;s.enemies.push({id:++s.serial,x:65+Math.random()*350,y:-35,hp:(elite?90:25)*s.stage,maxHp:(elite?90:25)*s.stage,r:elite?23:15,speed:(elite?45:75)+s.stage*6,boss:false,fire:2});}
- s.gate-=dt;if(s.gate<=0&&!s.bossSpawned){s.gate=7;const a=Math.floor(Math.random()*4),b=(a+1+Math.floor(Math.random()*3))%4;s.gates.push({id:++s.serial,y:-45,left:a,right:b});}
- if(s.time>=40&&!s.bossSpawned){s.bossSpawned=true;s.enemies.push({id:++s.serial,x:240,y:-70,hp:1400*s.stage*s.players.length,maxHp:1400*s.stage*s.players.length,r:48,speed:38,boss:true,fire:1});fx(s,240,300,'警告 · BOSS 来袭',0xff6a88);}
+ for(const p of s.players){p.hurtCooldown=Math.max(0,(p.hurtCooldown||0)-dt);if(p.hp<=0)continue;const i=inputs[p.id]||{};if(Number.isFinite(i.x))p.x=clamp(i.x,53,427);if(Number.isFinite(i.y))p.y=clamp(i.y,450,735);p.shot-=dt;if(p.shot<=0){p.shot=1/p.rate;const count=Math.min(5,p.crew);for(let j=0;j<count;j++)s.bullets.push({x:p.x+(j-(count-1)/2)*12,y:p.y-25,v:0,owner:p.id,damage:p.damage*(1+(p.crew-count)*.12)});}}
+ const d=difficulty(s.stage,s.time,s.players.length);
+ s.spawn-=dt;
+ if(s.spawn<=0&&!s.bossSpawned){
+  s.spawn=d.spawnInterval;
+  const elite=Math.random()<d.eliteChance;
+  const hp=elite?d.eliteHp:d.normalHp;
+  s.enemies.push({id:++s.serial,x:65+Math.random()*350,y:-35,hp,maxHp:hp,r:elite?23:15,speed:elite?d.eliteSpeed:d.normalSpeed,damage:(elite?16:10)*d.damageScale,boss:false,fire:2});
+ }
+ s.gate-=dt;
+ if(s.gate<=0&&!s.bossSpawned){
+  const first=s.time<2;
+  s.gate=6;
+  const a=first?0:Math.floor(Math.random()*4),b=first?1:(a+1+Math.floor(Math.random()*3))%4;
+  // 首道门提前进入视野，先提供一次明确的输出成长。
+  s.gates.push({id:++s.serial,y:first?250:-45,left:a,right:b});
+ }
+ if(s.time>=40&&!s.bossSpawned){
+  s.bossSpawned=true;
+  s.enemies.push({id:++s.serial,x:240,y:-70,hp:d.bossHp,maxHp:d.bossHp,r:48,speed:38,damage:24*d.damageScale,boss:true,fire:1.8});
+  fx(s,240,300,'警告 · BOSS 来袭',0xff6a88);
+ }
  for(const g of s.gates){g.y+=112*dt;for(const p of s.players){if(p.hp>0&&Math.abs(g.y-p.y)<30){const t=gateTypes[p.x<240?g.left:g.right];applyBuff(p,t.kind);fx(s,p.x,p.y-65,t.label,t.color);g.y=1000;break;}}}s.gates=s.gates.filter(g=>g.y<850);
- for(const e of s.enemies){e.y+=e.boss&&e.y>=170?0:e.speed*dt;if(e.boss){e.x=240+Math.sin(s.time*1.3)*125;e.fire-=dt;if(e.fire<=0){e.fire=Math.max(.65,1.6-s.stage*.1);for(let j=-2;j<=2;j++)s.bullets.push({x:e.x,y:e.y+30,v:220,vx:j*65,owner:'enemy',damage:12});}}for(const p of s.players){if(p.hp>0&&Math.hypot(e.x-p.x,e.y-p.y)<e.r+18){p.hp=Math.max(0,p.hp-(e.boss?35:18)*(1-p.shield));e.hp-=e.boss?0:10000;fx(s,p.x,p.y-40,'受到伤害',0xff6a88);}}if(e.y>825){e.hp=0;for(const p of s.players)p.hp=Math.max(0,p.hp-5*(1-p.shield));}}
- for(const b of s.bullets){b.y+=(b.owner==='enemy'?b.v:-650)*dt;b.x+=(b.vx||0)*dt;if(b.owner==='enemy'){for(const p of s.players){if(p.hp>0&&Math.hypot(p.x-b.x,p.y-b.y)<20){p.hp=Math.max(0,p.hp-b.damage*(1-p.shield));b.y=1000;break;}}}else{for(const e of s.enemies){if(e.hp>0&&Math.hypot(e.x-b.x,e.y-b.y)<e.r+5){e.hp-=b.damage;b.y=-100;if(e.hp<=0){s.score+=e.boss?1000:50;const p=s.players.find(p=>p.id===b.owner);if(p)p.kills++;fx(s,e.x,e.y,e.boss?'BOSS 击破':'+50',e.boss?0xffcc71:0x50edbc);if(e.boss)s.status='won';}break;}}}}
+ for(const e of s.enemies){e.y+=e.boss&&e.y>=170?0:e.speed*dt;if(e.boss){e.x=240+Math.sin(s.time*1.3)*125;e.fire-=dt;if(e.fire<=0){e.fire=Math.max(.9,1.9-(s.stage-1)*.05-clamp((s.time-40)/40,0,1)*.6);for(let j=-2;j<=2;j++)s.bullets.push({x:e.x,y:e.y+30,v:180,vx:j*55,owner:'enemy',damage:10*d.damageScale});}}for(const p of s.players){if(p.hp>0&&Math.hypot(e.x-p.x,e.y-p.y)<e.r+18){if(!(p.hurtCooldown>0)){hurt(p,e.damage??(e.boss?24:10));fx(s,p.x,p.y-40,'受到伤害',0xff6a88);}if(!e.boss)e.hp=0;}}if(e.y>825){e.hp=0;for(const p of s.players)p.hp=Math.max(0,p.hp-3*d.damageScale*(1-p.shield));}}
+ for(const b of s.bullets){b.y+=(b.owner==='enemy'?b.v:-650)*dt;b.x+=(b.vx||0)*dt;if(b.owner==='enemy'){for(const p of s.players){if(p.hp>0&&Math.hypot(p.x-b.x,p.y-b.y)<20){hurt(p,b.damage);b.y=1000;break;}}}else{for(const e of s.enemies){if(e.hp>0&&Math.hypot(e.x-b.x,e.y-b.y)<e.r+5){e.hp-=b.damage;b.y=-100;if(e.hp<=0){s.score+=e.boss?1000:50;const p=s.players.find(p=>p.id===b.owner);if(p)p.kills++;fx(s,e.x,e.y,e.boss?'BOSS 击破':'+50',e.boss?0xffcc71:0x50edbc);if(e.boss)s.status='won';}break;}}}}
  s.bullets=s.bullets.filter(b=>b.y>-60&&b.y<850&&b.x>0&&b.x<480);s.enemies=s.enemies.filter(e=>e.hp>0);if(s.players.every(p=>p.hp<=0))s.status='lost';
 }
