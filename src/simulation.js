@@ -112,14 +112,14 @@ export function difficulty(stage,time,playerCount=1){
   eliteHp:Math.round(45*(1+2.8*progress**1.5)*level*team*arsenal),
   normalSpeed:52+38*progress+Math.min(45,n*4),
   eliteSpeed:40+25*progress+Math.min(30,n*3),
-  spawnInterval:(1.7-1.05*progress)/((1+Math.max(0,playerCount-1)*.25)*(1+Math.min(1.25,n*.13))),
-  eliteChance:time<Math.max(5,12-n*1.5)?0:Math.min(.6,.08+.035*n+.2*clamp((time-12)/28,0,1)),
+  spawnInterval:(1.7-1.05*progress)/((1+Math.max(0,playerCount-1)*.25)*(1+Math.min(1.25,n*.13))*(1+.12*progress)),
+  eliteChance:time<Math.max(5,12-n*1.5)?0:Math.min(.6,.08+.035*n+.24*clamp((time-12)/28,0,1)),
   damageScale:1+n*.1,
-  bossHp:Math.round(850*(1+.4*n+.035*n*n)*(1+.04*Math.min(n,8))*(1+Math.max(0,playerCount-1)*.65)),
+  bossHp:Math.round(918*(1+.4*n+.035*n*n)*(1+.04*Math.min(n,8))*(1+Math.max(0,playerCount-1)*.65)),
   bossShots:5+2*Math.min(2,Math.floor(n/2)),
-  bossInterval:Math.max(.7,1.9-n*.1-clamp((time-40)/40,0,1)*.6),
+  bossInterval:Math.max(.7,(1.9-n*.1-clamp((time-40)/40,0,1)*.6)*.92),
   eliteShoots:stage>=3,
-  eliteInterval:Math.max(1.4,3-n*.12),
+  eliteInterval:Math.max(1.4,(3-n*.12)*.94),
  };
 }
 function absorbDamage(p,damage){
