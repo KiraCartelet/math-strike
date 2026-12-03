@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createState,step,applyBuff,player,rollBuff,rollGate,volleyColumns,squadOffsets} from '../src/simulation.js';
+import {createState,step,applyBuff,player,carryStats,advanceState,difficulty,rollBuff,rollGate,volleyColumns,squadOffsets} from '../src/simulation.js';
 test('四类增益正确计算并限制无限成长',()=>{const p=player('a');applyBuff(p,{kind:'crew',value:2});assert.equal(p.crew,3);applyBuff(p,{kind:'damage',value:1.5});assert.equal(p.damage,15);applyBuff(p,{kind:'rate',value:30});assert.ok(Math.abs(p.rate-3.9)<1e-10);applyBuff(p,{kind:'shield',value:20});assert.equal(p.shield,.2);for(let i=0;i<100;i++){for(const k of ['crew','damage','rate','shield'])applyBuff(p,{kind:k,value:({crew:2,damage:1.5,rate:30,shield:20})[k]});}assert.equal(p.crew,15);assert.equal(p.damage,200);assert.equal(p.rate,12);assert.equal(p.shield,.75);});
 test('左右数学门按走位选择且每道门只拾取一次',()=>{const s=createState();s.players[0].x=100;s.gates=[{id:1,y:664,left:rollBuff('crew',false,()=>.4),right:rollBuff('damage',false,()=>.4)}];step(s,.01);assert.equal(s.players[0].crew,3);assert.equal(s.gates.length,0);step(s,.01);assert.equal(s.players[0].crew,3);});
 test('自动射击造成命中，击杀计入共享得分',()=>{const s=createState();s.enemies=[{id:9,x:170,y:630,hp:5,maxHp:5,r:15,speed:0,boss:false,fire:1}];step(s,.01);assert.equal(s.score,50);assert.equal(s.players[0].kills,1);});
@@ -9,7 +9,7 @@ test('Boss 在40秒出现，击败后获胜',()=>{const s=createState();s.time=4
 test('非法位置不会污染角色坐标，合法位置限制边界',()=>{const s=createState();step(s,.01,{solo:{x:NaN,y:Infinity}});assert.equal(s.players[0].x,170);step(s,.01,{solo:{x:-500,y:5000}});assert.equal(s.players[0].x,53);assert.equal(s.players[0].y,735);});
 
 test('随机攻速的文案与实际增益一致',()=>{for(const r of [0,.2,.5,.8,.999]){const buff=rollBuff('rate',false,()=>r);assert.equal(buff.label,`攻速 +${buff.value}%`);const p=player('a'),before=p.rate;applyBuff(p,buff);assert.ok(Math.abs(p.rate/before-(1+buff.value/100))<1e-10);}});
-test('敌人按时间平滑成长，开局无精英，后续关卡温和递增',async()=>{const {difficulty}=await import('../src/simulation.js');const early=difficulty(1,0),late=difficulty(1,40);assert.equal(early.normalHp,18);assert.equal(early.eliteChance,0);assert.equal(difficulty(1,11.9).eliteChance,0);assert.equal(late.normalHp,79);let prev=early;for(let t=1;t<=40;t++){const d=difficulty(1,t);assert.ok(d.normalHp>=prev.normalHp);assert.ok(d.eliteHp>=prev.eliteHp);assert.ok(d.normalSpeed>=prev.normalSpeed);assert.ok(d.eliteSpeed>=prev.eliteSpeed);assert.ok(d.spawnInterval<=prev.spawnInterval);assert.ok(d.eliteChance>=prev.eliteChance);prev=d;}assert.equal(difficulty(2,0).normalHp,21);assert.ok(difficulty(1,40,2).normalHp>late.normalHp);assert.ok(difficulty(1,40,2).spawnInterval<late.spawnInterval);});
+test('敌人按时间平滑成长，开局无精英，后续关卡温和递增',async()=>{const {difficulty}=await import('../src/simulation.js');const early=difficulty(1,0),late=difficulty(1,40);assert.equal(early.normalHp,18);assert.equal(early.eliteChance,0);assert.equal(difficulty(1,11.9).eliteChance,0);assert.equal(late.normalHp,79);let prev=early;for(let t=1;t<=40;t++){const d=difficulty(1,t);assert.ok(d.normalHp>=prev.normalHp);assert.ok(d.eliteHp>=prev.eliteHp);assert.ok(d.normalSpeed>=prev.normalSpeed);assert.ok(d.eliteSpeed>=prev.eliteSpeed);assert.ok(d.spawnInterval<=prev.spawnInterval);assert.ok(d.eliteChance>=prev.eliteChance);prev=d;}assert.equal(difficulty(2,0).normalHp,23);assert.ok(difficulty(1,40,2).normalHp>late.normalHp);assert.ok(difficulty(1,40,2).spawnInterval<late.spawnInterval);});
 test('新刷出的敌人使用当前阶段属性，玩家成长不会使敌人立即追涨',()=>{const s=createState();s.time=39;s.gate=100;step(s,.01);const late=s.enemies[0];assert.ok(late.hp>=69);const early=createState();early.gate=100;step(early,.01);assert.equal(early.enemies[0].hp,18);assert.equal(early.enemies[0].r,15);for(let i=0;i<10;i++)applyBuff(early.players[0],{kind:'damage',value:1.5});early.spawn=0;step(early,.01);assert.equal(early.enemies[1].hp,18);});
 test('首道增益门提前且只给输出成长选项',()=>{const s=createState();s.time=.99;s.gate=.01;step(s,.02);assert.equal(s.gates.length,1);assert.ok(s.gates[0].y>=250);assert.deepEqual([s.gates[0].left.kind,s.gates[0].right.kind].sort(),['crew','damage']);assert.ok(!s.gates[0].negative);});
 test('Boss接触有受击保护，避免每帧扣血，保护结束后再次受伤',()=>{const s=createState();s.bossSpawned=true;s.gate=100;s.players[0].x=240;s.enemies=[{id:9,x:240,y:665,hp:9999,maxHp:9999,r:48,speed:0,damage:24,boss:true,fire:100}];step(s,1/30);assert.equal(s.players[0].hp,76);for(let i=0;i<10;i++)step(s,1/30);assert.equal(s.players[0].hp,76);s.players[0].hurtCooldown=0;s.enemies[0].x=240;s.time=0;step(s,1/30);assert.equal(s.players[0].hp,52);});
@@ -60,4 +60,43 @@ test('随机门序列持续带来净成长且风险频率受控（固定种子�
   assert.ok(negativeCount<=1);penalties+=negativeCount;
  }
  assert.ok(minimumPower>30);assert.ok(total/500>120);assert.ok(penalties>100&&penalties<250);
+});
+
+test('通关继承只保留额外成长，负属性不跨关，生命与战场重置',()=>{
+ const s=createState();Object.assign(s.players[0],{damage:30,rate:6,crew:6,shield:.4,hp:12});s.status='won';s.time=60;s.score=2000;
+ const next=advanceState(s),p=next.players[0];
+ assert.equal(next.stage,2);assert.ok(p.damage>=12.99&&p.damage<=13);assert.ok(p.rate>3&&p.rate<=3.75);assert.equal(p.crew,1);assert.equal(p.shield,.06);assert.equal(p.hp,100);
+ assert.equal(next.time,0);assert.equal(next.score,0);assert.deepEqual(next.bullets,[]);assert.equal(next.gateCount,0);assert.equal(s.players[0].hp,12);
+ const weak=carryStats({...player('x'),damage:6,rate:2});assert.equal(weak.damage,10);assert.equal(weak.rate,3);
+});
+test('继承人数、攻速、伤害和减伤有上限，连续100关无法无限滚雪球',()=>{
+ let s=createState();for(let i=0;i<100;i++){
+  Object.assign(s.players[0],{damage:200,rate:12,crew:15,shield:.75});s.status='won';s=advanceState(s);
+  const p=s.players[0];assert.equal(p.crew,2);assert.ok(p.damage<=13&&p.rate<=3.75&&p.shield<=.08);
+  assert.ok(p.damage*p.rate*p.crew<=30*2.25);assert.ok(p.damage*p.rate*p.crew>30);
+ }
+ assert.equal(s.stage,101);
+});
+test('双人通关分别继承各自属性，阵亡玩家复活，失败重开不继承',()=>{
+ const s=createState(['a','b'],5);s.status='won';Object.assign(s.players[0],{damage:40,crew:15});Object.assign(s.players[1],{rate:9,shield:.6,hp:0});
+ const next=advanceState(s);assert.equal(next.stage,6);assert.equal(next.players[0].crew,2);assert.equal(next.players[1].crew,1);assert.ok(next.players[1].rate>3);assert.equal(next.players[1].hp,100);assert.equal(next.players[0].shield,0);
+ next.status='lost';const retry=advanceState(next);assert.equal(retry.stage,1);assert.deepEqual(retry.players,[player('a',0),player('b',1)]);
+});
+test('第五关与第一关压力显著不同，1到20关持续递进',()=>{
+ const first=difficulty(1,30),fifth=difficulty(5,30);
+ assert.ok(fifth.normalHp>first.normalHp*2.5);assert.ok(fifth.bossHp>first.bossHp*3);
+ assert.ok(fifth.spawnInterval<first.spawnInterval*.7);assert.ok(fifth.eliteChance>first.eliteChance);assert.equal(fifth.bossShots,9);
+ assert.ok((fifth.normalHp/fifth.spawnInterval)/(first.normalHp/first.spawnInterval)>3.5);
+ for(let stage=2;stage<=20;stage++){
+  const a=difficulty(stage-1,30),b=difficulty(stage,30);assert.ok(b.normalHp>a.normalHp);assert.ok(b.bossHp>a.bossHp);assert.ok(b.damageScale>a.damageScale);assert.ok(b.spawnInterval<=a.spawnInterval);assert.ok(b.eliteChance>=a.eliteChance);
+ }
+});
+test('Boss弹幕从5发升为9发，第三关起精英会射击',()=>{
+ for(const stage of [1,3,5]){
+  const s=createState(['solo'],stage);s.time=41;s.bossSpawned=true;s.gate=999;s.players[0].shot=999;
+  s.enemies=[{id:100,x:240,y:150,hp:9999,maxHp:9999,r:48,speed:0,boss:true,fire:0}];
+  step(s,.01);assert.equal(s.bullets.filter(b=>b.owner==='enemy').length,difficulty(stage,41).bossShots);
+  const e=createState(['solo'],stage);e.spawn=999;e.gate=999;e.players[0].shot=999;e.enemies=[{id:100,x:200,y:120,hp:999,maxHp:999,r:23,speed:0,boss:false,fire:0}];step(e,.01);
+  assert.equal(e.bullets.filter(b=>b.owner==='enemy').length,stage>=3?1:0);
+ }
 });
