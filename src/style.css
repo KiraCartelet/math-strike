@@ -5,3 +5,7 @@
 .hud-bottom{flex-wrap:wrap;gap:6px 10px;font-size:11px}.hud-bottom span:last-child{margin-left:auto}
 
 .intro .carry{font-size:12px;line-height:1.65;padding:10px 12px;border:1px solid #50edbc33;border-radius:8px;background:#50edbc09;color:#abd4c8}
+
+.item-status{font-size:11px;line-height:1.6;color:#ffcf91;margin-top:10px;min-height:18px}.supplies{border-top:1px solid #23303c;padding-top:18px;margin-top:25px}.supplies strong{font-size:12px;color:#dce5ec}.supplies p{font-size:11px;color:#9aabba}.supplies p span{display:inline-block;width:20px;color:#d4a0ff}.how{line-height:1.7}#overlay{overflow-y:auto}.intro{flex-shrink:0}.intro .carry{font-size:11px}
+
+#overlay{align-items:safe center}
