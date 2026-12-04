@@ -28,12 +28,12 @@ test('同等攻击成长的绝对收益递减，攻速经射击间隔换算且�
  const damage=p.damage,rate=p.rate;applyBuff(p,{kind:'damage',value:10,negative:true});applyBuff(p,{kind:'rate',value:10,negative:true});
  assert.ok(Math.abs(p.damage-damage*.9)<1e-9);assert.ok(Math.abs(p.rate-rate*.9)<1e-9);
 });
-test('突破门按固定节奏提供两种上限选择，普通文案不显示隐藏成长点',()=>{
+test('突破门按固定节奏提供两种上限选择，主标题显示随机成长值',()=>{
  const s=createState(['solo'],1,'endless');let breaks=0;
  for(let i=0;i<30;i++){s.time=1+i*6;const g=rollGate(s,()=>.5);if(g.breakthrough){breaks++;assert.deepEqual([g.left.kind,g.right.kind].sort(),['damageCap','rateCap']);assert.equal(g.negative,false);}}
  assert.equal(breaks,5);
  const campaign=createState();campaign.time=55;campaign.gateCount=9;assert.equal(rollGate(campaign,()=>.5).breakthrough,false);
- assert.equal(rollBuff('damage',false,()=>.5,'endless').label,'伤害强化');assert.ok(!rollBuff('rate',false,()=>.5,'endless').label.includes('%'));
+ assert.equal(rollBuff('damage',false,()=>.5,'endless').label,'攻击成长 +35');assert.ok(!rollBuff('rate',false,()=>.5,'endless').label.includes('%'));
  s.time=30;s.gateCount=4;assert.equal(rollGate(s,()=>0).negative,false);
 });
 test('15人以后人数输出递减，高攻速依旧折算且画面实体有界',()=>{
@@ -103,17 +103,22 @@ test('强化预览与实际结算一致，按各自角色计算且不改变原�
  for(const buff of [{kind:'damage',value:1.65,label:'伤害强化'},{kind:'rate',value:30,label:'攻速强化'},{kind:'damage',value:10,negative:true},{kind:'rateCap',value:1,label:'攻速上限 +1'}]){
   const p=createState(['solo'],1,'endless').players[0];applyBuff(p,{kind:'damage',value:1.35});applyBuff(p,{kind:'rate',value:20});
   const original=structuredClone(p),preview=buffPreview(p,buff);assert.deepEqual(p,original);const applied=applyBuff(p,buff);
-  const stat=buff.kind==='rateCap'?'rate':buff.kind;if(['damage','rate'].includes(buff.kind)&&p[stat]!==original[stat])assert.equal(preview.label,applied);
+  const stat=buff.kind==='rateCap'?'rate':buff.kind;if(['damage','rate'].includes(buff.kind)&&p[stat]!==original[stat])assert.ok(preview.detail.includes(applied.split(' ').slice(1).join(' ')));
   if(p[stat]!==original[stat]){assert.ok(preview.detail.includes(original[stat].toFixed(1)));assert.ok(preview.detail.includes(p[stat].toFixed(1)));}
-  assert.ok(!preview.label.includes('成长'));assert.ok(!preview.detail.includes('成长'));
+  if(!buff.negative&&['damage','rate'].includes(buff.kind))assert.match(preview.label,/成长/);assert.ok(!preview.detail.includes('成长'));
  }
  const a=createState(['a'],1,'endless').players[0],b=structuredClone(a);applyBuff(b,{kind:'damage',value:1.65});
- const buff={kind:'damage',value:1.65,label:'伤害强化'};assert.notEqual(buffPreview(a,buff).label,buffPreview(b,buff).label);
+ const buff={kind:'damage',value:1.65,label:'伤害强化'};assert.equal(buffPreview(a,buff).label,buffPreview(b,buff).label);assert.notEqual(buffPreview(a,buff).detail,buffPreview(b,buff).detail);
 });
-test('攻击强化明显提高收益但仍然递减，满额直接提示突破',()=>{
- const p=createState(['solo'],1,'endless').players[0];applyBuff(p,{kind:'damageCap',value:100});
- applyBuff(p,{kind:'damage',value:1.65});assert.ok(p.damage-10>10);
- p.damageGrowth=(30**2/100-1)/.08;p.damage=30;const before=p.damage;const buff={kind:'damage',value:1.65,label:'伤害强化'};
- const preview=buffPreview(p,buff);applyBuff(p,buff);assert.ok(p.damage-before>=7&&p.damage-before<=8);assert.match(preview.label,/伤害 \+7.7/);
- p.damageCap=p.damage;const full=buffPreview(p,buff);assert.equal(full.label,'伤害已满');assert.match(full.detail,/突破/);
+test('首个攻击随机强化实际增加约1到5点，同等成长在高攻击时收益更少',()=>{
+ const buff={kind:'damage',value:1.65,label:'攻击成长 +65'};
+ const p=createState(['solo'],1,'endless').players[0];applyBuff(p,buff);assert.ok(p.damage-10>=5&&p.damage-10<=5.2);
+ const small=createState(['solo'],1,'endless').players[0];applyBuff(small,{kind:'damage',value:1.15});assert.ok(small.damage-10>=1&&small.damage-10<=2);
+ let prior=Infinity;
+ for(const attack of [10,20,30,40,60]){
+  const q=createState(['solo'],1,'endless').players[0];q.damageCap=200;q.damage=attack;q.damageGrowth=((attack-10)/2.5+15)**2-225;
+  const preview=buffPreview(q,buff);applyBuff(q,buff);const gain=q.damage-attack;assert.ok(gain>0&&gain<prior);prior=gain;
+  assert.equal(preview.label,'攻击成长 +65');assert.match(preview.detail,/实际/);if(attack===30)assert.match(preview.detail,/实际 \+3.4/);
+ }
+ p.damageCap=p.damage;const full=buffPreview(p,buff);assert.equal(full.label,'攻击成长 +65');assert.match(full.detail,/已满.*突破/);
 });

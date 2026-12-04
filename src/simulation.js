@@ -31,6 +31,7 @@ export const gateTypes=[
  {symbol:'♥',color:0xff86ac,kind:'lifesteal'},
 ];
 const breakthroughTypes=[{symbol:'↑',color:0xffa967,kind:'damageCap'},{symbol:'↑',color:0xffe18f,kind:'rateCap'}];
+const growthLabel=(kind,value)=>`${kind==='damage'?'攻击':'攻速'}成长 +${kind==='damage'?Math.round((value-1)*100):value}`;
 const pick=(items,rng)=>items[Math.min(items.length-1,Math.floor(rng()*items.length))];
 export function rollBuff(kind,negative=false,rng=Math.random,mode='campaign'){
  const type=[...gateTypes,...breakthroughTypes].find(t=>t.kind===kind);
@@ -41,7 +42,7 @@ export function rollBuff(kind,negative=false,rng=Math.random,mode='campaign'){
   crew:[1,2,2,3],damage:[1.15,1.25,1.35,1.35,1.5,1.65],
   lifesteal:[1,1,2,2,3],rate:[15,20,25,30,40,50],shield:[8,12,12,16,20],
  }[kind],rng);
- const label=mode==='endless'&&!negative&&['damage','rate'].includes(kind)?`${kind==='damage'?'伤害':'攻速'}强化`:negative?`${kind==='damage'?'伤害':'攻速'} −${value}%`:
+ const label=mode==='endless'&&!negative&&['damage','rate'].includes(kind)?growthLabel(kind,value):negative?`${kind==='damage'?'伤害':'攻速'} −${value}%`:
   kind==='crew'?`队友 +${value}`:kind==='damage'?`伤害 ×${value}`:
   kind==='lifesteal'?`吸血 +${value}%`:kind==='rate'?`攻速 +${value}%`:`减伤 +${value}%`;
  return {...type,value,negative,label,...(negative?{symbol:'−',color:0xff7d95}:{})};
@@ -99,7 +100,7 @@ export function squadOffsets(crew){
 }
 // Adapt Isaac's square-root damage and delay-to-fire-rate structure to this game's base stats.
 export function recalculateEndless(p){
- p.damage=clamp(10*Math.sqrt(Math.max(.36,1+.08*p.damageGrowth)),6,p.damageCap);
+ p.damage=clamp(10+2.5*(Math.sqrt(Math.max(0,225+p.damageGrowth))-15),6,p.damageCap);
  const delay=Math.max(33/p.rateCap,17-6*Math.sqrt(Math.max(0,1+.0195*p.rateGrowth)));
  p.rate=clamp(33/delay,2,p.rateCap);
 }
@@ -110,7 +111,7 @@ export function applyBuff(p,buff){
  if(p.endless&&['damage','rate','damageCap','rateCap'].includes(kind)){
   if(kind==='damageCap'||kind==='rateCap')p[kind]=Math.min(1e100,p[kind]+value);
   if(kind==='damage')p.damageGrowth=negative?
-   ((Math.max(6,p.damage*(1-value/100))/10)**2-1)/.08:
+   ((Math.max(6,p.damage*(1-value/100))-10)/2.5+15)**2-225:
    Math.min(1e100,p.damageGrowth+(value-1)*100);
   if(kind==='rate')p.rateGrowth=negative?
    (((17-33/Math.max(2,p.rate*(1-value/100)))/6)**2-1)/.0195:
@@ -138,10 +139,10 @@ export function buffPreview(p,buff){
  const delta=next[stat]-p[stat];
  if(kind==='damageCap'||kind==='rateCap')return {label:buff.label,
   detail:delta>1e-8?`${fmt(p[stat])} → ${fmt(next[stat])}${unit}`:`上限 ${fmt(p[kind])} → ${fmt(next[kind])}${unit}`};
- if(Math.abs(delta)<1e-8)return {label:`${name}${buff.negative?'已达下限':'已满'}`,detail:buff.negative?'已达属性下限':'强化储存 · 先突破上限'};
+ const label=buff.negative?buff.label:growthLabel(kind,buff.value);
+ if(Math.abs(delta)<1e-8)return {label,detail:buff.negative?'实际 −0 · 已达下限':'实际 +0 · 已满，先突破'};
  // Match the sidebar's visible precision rather than displaying hidden growth points.
- return {label:`${name} ${delta>0?'+':'−'}${gainText(p[stat],next[stat])}${stat==='rate'?'/秒':''}`,
-  detail:`${fmt(p[stat])} → ${fmt(next[stat])}${unit}`};
+ return {label,detail:`实际 ${delta>0?'+':'−'}${gainText(p[stat],next[stat])}${stat==='rate'?'/秒':''} · ${fmt(p[stat])}→${fmt(next[stat])}`};
 }
 // 固定时间曲线：玩家拿到强力增益后仍能享受优势，敌人不会按当前战力追涨。
 export function difficulty(stage,time,playerCount=1,mode='campaign'){
