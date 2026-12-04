@@ -1,6 +1,6 @@
 export const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
-export function player(id,index=0){return {id,x:index?310:170,y:665,hp:100,maxHp:100,damage:10,rate:3,crew:1,shield:0,hurtCooldown:0,shot:0,kills:0,evolution:1,powerTime:0,spreadTime:0,barrierTime:0,barrier:0,lifesteal:0,healBudget:0,endless:false};}
-export function createState(ids=['solo'],stage=1,mode='campaign'){return {mode,nextBoss:mode==='endless'?60:40,bossKills:0,stage,time:0,status:'playing',players:ids.map((id,i)=>({...player(id,i),endless:mode==='endless'})),enemies:[],bullets:[],gates:[],effects:[],score:0,spawn:0,gate:1,serial:0,gateCount:0,penaltyCount:0,items:[],itemTimer:7,lastItemKind:null,bossSpawned:false};}
+export function player(id,index=0){return {id,x:index?310:170,y:665,hp:100,maxHp:100,damage:10,rate:3,crew:1,shield:0,hurtCooldown:0,shot:0,kills:0,evolution:1,powerTime:0,spreadTime:0,barrierTime:0,barrier:0,lifesteal:0,healBudget:0,endless:false,damageGrowth:0,rateGrowth:0,damageCap:200,rateCap:12};}
+export function createState(ids=['solo'],stage=1,mode='campaign'){return {mode,nextBoss:mode==='endless'?60:40,bossKills:0,stage,time:0,status:'playing',players:ids.map((id,i)=>({...player(id,i),endless:mode==='endless',damageCap:mode==='endless'?30:200,rateCap:mode==='endless'?6:12})),enemies:[],bullets:[],gates:[],effects:[],score:0,spawn:0,gate:1,serial:0,gateCount:0,penaltyCount:0,items:[],itemTimer:7,lastItemKind:null,bossSpawned:false};}
 // 继承额外成长的30%；人数向上取整保留骨干，小队总开局输出最多为初始值5.5倍。
 export function carryStats(p){
  const crew=1+Math.min(4,Math.ceil(Math.max(0,p.crew-1)*.3));
@@ -30,26 +30,30 @@ export const gateTypes=[
  {symbol:'÷',color:0xffcc71,kind:'rate'},
  {symbol:'♥',color:0xff86ac,kind:'lifesteal'},
 ];
+const breakthroughTypes=[{symbol:'↑',color:0xffa967,kind:'damageCap'},{symbol:'↑',color:0xffe18f,kind:'rateCap'}];
 const pick=(items,rng)=>items[Math.min(items.length-1,Math.floor(rng()*items.length))];
-export function rollBuff(kind,negative=false,rng=Math.random){
- const type=gateTypes.find(t=>t.kind===kind);
+export function rollBuff(kind,negative=false,rng=Math.random,mode='campaign'){
+ const type=[...gateTypes,...breakthroughTypes].find(t=>t.kind===kind);
  if(!type)throw new Error('Unknown buff kind');
+ if(kind==='damageCap'||kind==='rateCap'){if(negative)throw new Error('Unsupported penalty');const value=kind==='damageCap'?10:1;return {...type,value,negative:false,label:`${kind==='damageCap'?'伤害':'攻速'}上限 +${value}`};}
  if(negative&&!['damage','rate'].includes(kind))throw new Error('Unsupported penalty');
  const value=negative?pick([8,10,10,12],rng):pick({
   crew:[1,2,2,3],damage:[1.15,1.25,1.35,1.35,1.5,1.65],
   lifesteal:[1,1,2,2,3],rate:[15,20,25,30,40,50],shield:[8,12,12,16,20],
  }[kind],rng);
- const label=negative?`${kind==='damage'?'伤害':'攻速'} −${value}%`:
+ const label=mode==='endless'&&!negative&&['damage','rate'].includes(kind)?`${kind==='damage'?'攻击':'攻速'}成长 +${kind==='damage'?Math.round((value-1)*100):value}`:negative?`${kind==='damage'?'伤害':'攻速'} −${value}%`:
   kind==='crew'?`队友 +${value}`:kind==='damage'?`伤害 ×${value}`:
   kind==='lifesteal'?`吸血 +${value}%`:kind==='rate'?`攻速 +${value}%`:`减伤 +${value}%`;
  return {...type,value,negative,label,...(negative?{symbol:'−',color:0xff7d95}:{})};
 }
 export function rollGate(s,rng=Math.random){
  const first=s.gateCount===0;
+ const breakthrough=s.mode==='endless'&&s.time>=30&&(s.gateCount+1)%5===0;
  // 每关至多一次负收益，先获得至少三次成长机会，Boss前恢复正收益。
- const negative=s.time>=18&&s.time<=30&&s.gateCount>=3&&s.penaltyCount===0&&rng()<.22;
+ const negative=!breakthrough&&s.time>=18&&s.time<=30&&s.gateCount>=3&&s.penaltyCount===0&&rng()<.22;
  let kinds;
- if(negative){kinds=rng()<.5?['damage','rate']:['rate','damage'];s.penaltyCount++;}
+ if(breakthrough)kinds=rng()<.5?['damageCap','rateCap']:['rateCap','damageCap'];
+ else if(negative){kinds=rng()<.5?['damage','rate']:['rate','damage'];s.penaltyCount++;}
  else if(first){kinds=rng()<.5?['crew','damage']:['damage','crew'];}
  else{
   const a=pick(gateTypes,rng).kind;
@@ -58,7 +62,7 @@ export function rollGate(s,rng=Math.random){
   kinds=[a,b];
  }
  s.gateCount++;
- return {id:++s.serial,y:first?250:-45,left:rollBuff(kinds[0],negative,rng),right:rollBuff(kinds[1],negative,rng),negative};
+ return {id:++s.serial,y:first?250:-45,left:rollBuff(kinds[0],negative,rng,s.mode),right:rollBuff(kinds[1],negative,rng,s.mode),negative,breakthrough};
 }
 export function volleyColumns(crew){return clamp(1+Math.floor((crew-1)/2),1,8);}
 export const itemTypes=[
@@ -73,10 +77,12 @@ export function applyItem(p,kind){
  else throw new Error('Unknown item kind');
 }
 export function combatColumns(p){return Math.min(10,volleyColumns(p.crew)+(p.spreadTime>0?2:0));}
+// Keep early squad growth; additional recruits beyond 15 have square-root output gains.
+export function squadPower(p){return p.endless&&p.crew>15?15+Math.sqrt(p.crew-15):p.crew;}
 export function fireVolley(p){
  const base=volleyColumns(p.crew),count=combatColumns(p),spread=p.spreadTime>0,powered=p.powerTime>0;
  // 保留原来的直射弹道与伤害，额外两翼共增加15%输出，单目标火力不会被稀释。
- const total=Math.min(1e100,p.damage*p.crew*(powered?1.5:1)*Math.max(1,p.rate/20));
+ const total=Math.min(1e100,p.damage*squadPower(p)*(powered?1.5:1)*Math.max(1,p.rate/20));
  return Array.from({length:count},(_,j)=>{
   const wing=spread&&(j===0||j===count-1);
   return {x:p.x+(j-(count-1)/2)*18,y:p.y-25,v:0,
@@ -91,22 +97,41 @@ export function squadOffsets(crew){
   return {x:(col-(n-1)/2)*24,y:(row+1)*25};
  });
 }
+// Adapt Isaac's square-root damage and delay-to-fire-rate structure to this game's base stats.
+export function recalculateEndless(p){
+ p.damage=clamp(10*Math.sqrt(Math.max(.36,1+.024*p.damageGrowth)),6,p.damageCap);
+ const delay=Math.max(33/p.rateCap,17-6*Math.sqrt(Math.max(0,1+.0195*p.rateGrowth)));
+ p.rate=clamp(33/delay,2,p.rateCap);
+}
 export function applyBuff(p,buff){
  const {kind,value,negative}=buff;
- const before={crew:p.crew,damage:p.damage,rate:p.rate,shield:p.shield,lifesteal:p.lifesteal};
- if(kind==='crew')p.crew=clamp(p.crew+value,1,p.endless?1e100:15);
- if(kind==='damage')p.damage=clamp(p.damage*(negative?1-value/100:value),6,p.endless?1e100:200);
+ const before=p[kind];
+ if(p.endless&&['damage','rate','damageCap','rateCap'].includes(kind)){
+  if(kind==='damageCap'||kind==='rateCap')p[kind]=Math.min(1e100,p[kind]+value);
+  if(kind==='damage')p.damageGrowth=negative?
+   ((Math.max(6,p.damage*(1-value/100))/10)**2-1)/.024:
+   Math.min(1e100,p.damageGrowth+(value-1)*100);
+  if(kind==='rate')p.rateGrowth=negative?
+   (((17-33/Math.max(2,p.rate*(1-value/100)))/6)**2-1)/.0195:
+   Math.min(1e100,p.rateGrowth+value);
+  recalculateEndless(p);
+ }else{
+  if(kind==='crew')p.crew=clamp(p.crew+value,1,p.endless?1e100:15);
+  if(kind==='damage')p.damage=clamp(p.damage*(negative?1-value/100:value),6,200);
+  if(kind==='rate')p.rate=clamp(p.rate*(1+(negative?-value:value)/100),2,12);
+ }
  if(kind==='shield')p.shield=clamp(p.shield+value/100,0,.75);
- if(kind==='rate')p.rate=clamp(p.rate*(1+(negative?-value:value)/100),2,p.endless?1e100:12);
  if(kind==='lifesteal')p.lifesteal=clamp(p.lifesteal+value/100,0,.15);
  p.evolution=Math.min(4,1+Math.floor((p.crew-1)/4)+(p.damage>=22?1:0));
- return before[kind]===p[kind]?'已达属性上限/下限':buff.label;
+ if(p.endless&&!negative&&['damage','rate'].includes(kind))return p[kind]===before?
+  '成长已储存 · 突破上限生效':`${kind==='damage'?'伤害':'攻速'} +${(p[kind]-before).toFixed(1)}`;
+ return before===p[kind]?'已达属性上限/下限':buff.label;
 }
 // 固定时间曲线：玩家拿到强力增益后仍能享受优势，敌人不会按当前战力追涨。
 export function difficulty(stage,time,playerCount=1,mode='campaign'){
  const progress=clamp((time-6)/34,0,1);
  const n=mode==='endless'?Math.max(0,time/60):Math.max(0,stage-1);
- const growth=mode==='endless'?Math.min(1e90,1.7**Math.min(400,time/60)):1;
+ const growth=mode==='endless'?Math.min(1e90,1.7**Math.min(400,time/60))*(1+.08*Math.max(0,n-2)):1;
  const level=1+.28*n+.025*n*n;
  const team=1+Math.max(0,playerCount-1)*.3;
  const arsenal=1+.04*Math.min(n,8)*progress;

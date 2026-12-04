@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createState,step,applyBuff,advanceState,difficulty,fireVolley,squadOffsets} from '../src/simulation.js';
+import {createState,step,applyBuff,advanceState,difficulty,fireVolley,squadOffsets,squadPower,rollGate,rollBuff} from '../src/simulation.js';
 import {presentation,position} from '../src/network.js';
 test('无尽每分钟刷Boss，击杀不结算，失败重开仍为无尽',()=>{
  const s=createState(['a','b'],1,'endless');s.players.forEach(p=>p.shot=999);
@@ -10,12 +10,38 @@ test('无尽每分钟刷Boss，击杀不结算，失败重开仍为无尽',()=>{
  s.time=119.99;step(s,.02);assert.equal(s.enemies.filter(e=>e.boss).length,1);assert.equal(s.nextBoss,180);
  s.status='lost';const retry=advanceState(s);assert.equal(retry.mode,'endless');assert.equal(retry.time,0);assert.equal(retry.players[0].endless,true);
 });
-test('无尽突破原属性上限，高攻速折算伤害且画面实体数量受控',()=>{
+test('普通强化达到当前上限后储存成长，突破后释放，失败重开清空',()=>{
  const s=createState(['solo'],1,'endless'),p=s.players[0];
- for(let i=0;i<100;i++){applyBuff(p,{kind:'crew',value:3});applyBuff(p,{kind:'damage',value:1.5});applyBuff(p,{kind:'rate',value:30});}
- assert.ok(p.crew>15&&p.damage>200&&p.rate>12);assert.equal(squadOffsets(p.crew).length,15);
- const bullets=fireVolley(p);assert.ok(bullets.length<=10);assert.ok(Math.abs(bullets.reduce((n,b)=>n+b.damage,0)/(p.damage*p.crew*p.rate/20)-1)<1e-10);
- step(s,.01,{solo:{x:0,y:999}});assert.ok(p.y>=450);assert.ok(Number.isFinite(p.damage));
+ for(let i=0;i<100;i++){applyBuff(p,{kind:'damage',value:1.5});applyBuff(p,{kind:'rate',value:30});}
+ assert.equal(p.damage,30);assert.equal(p.rate,6);
+ const savedDamage=p.damageGrowth,savedRate=p.rateGrowth;
+ applyBuff(p,{kind:'damageCap',value:10,label:'伤害上限 +10'});applyBuff(p,{kind:'rateCap',value:1,label:'攻速上限 +1'});
+ assert.equal(p.damage,40);assert.equal(p.rate,7);assert.equal(p.damageGrowth,savedDamage);assert.equal(p.rateGrowth,savedRate);
+ s.status='lost';const fresh=advanceState(s).players[0];assert.equal(fresh.damageCap,30);assert.equal(fresh.rateCap,6);assert.equal(fresh.damageGrowth,0);assert.equal(fresh.rateGrowth,0);
+});
+test('同等攻击成长的绝对收益递减，攻速经射击间隔换算且在上限内',()=>{
+ const p=createState(['solo'],1,'endless').players[0];applyBuff(p,{kind:'damageCap',value:100});
+ let gain=Infinity;for(let i=0;i<30;i++){const before=p.damage;applyBuff(p,{kind:'damage',value:1.35});const delta=p.damage-before;assert.ok(delta>0&&delta<gain);gain=delta;}
+ assert.ok(p.damage<10*1.35**30/100);
+ let prev=3;for(let i=0;i<30;i++){applyBuff(p,{kind:'rate',value:30});assert.ok(p.rate>=prev&&p.rate<=6);prev=p.rate;}
+ assert.equal(p.rate,6);
+ const damage=p.damage,rate=p.rate;applyBuff(p,{kind:'damage',value:10,negative:true});applyBuff(p,{kind:'rate',value:10,negative:true});
+ assert.ok(Math.abs(p.damage-damage*.9)<1e-9);assert.ok(Math.abs(p.rate-rate*.9)<1e-9);
+});
+test('突破门按固定节奏提供两种上限选择，普通文案不误称百分比',()=>{
+ const s=createState(['solo'],1,'endless');let breaks=0;
+ for(let i=0;i<30;i++){s.time=1+i*6;const g=rollGate(s,()=>.5);if(g.breakthrough){breaks++;assert.deepEqual([g.left.kind,g.right.kind].sort(),['damageCap','rateCap']);assert.equal(g.negative,false);}}
+ assert.equal(breaks,5);
+ const campaign=createState();campaign.time=55;campaign.gateCount=9;assert.equal(rollGate(campaign,()=>.5).breakthrough,false);
+ assert.match(rollBuff('damage',false,()=>.5,'endless').label,/成长/);assert.ok(!rollBuff('rate',false,()=>.5,'endless').label.includes('%'));
+ s.time=30;s.gateCount=4;assert.equal(rollGate(s,()=>0).negative,false);
+});
+test('15人以后人数输出递减，高攻速依旧折算且画面实体有界',()=>{
+ const s=createState(['solo'],1,'endless'),p=s.players[0];p.crew=15;assert.equal(squadPower(p),15);p.crew=115;assert.equal(squadPower(p),25);
+ applyBuff(p,{kind:'rateCap',value:24});for(let i=0;i<30;i++)applyBuff(p,{kind:'rate',value:50});assert.ok(Math.abs(p.rate-30)<1e-9);
+ assert.equal(squadOffsets(p.crew).length,15);const bullets=fireVolley(p);assert.ok(bullets.length<=10);
+ assert.ok(Math.abs(bullets.reduce((n,b)=>n+b.damage,0)/(p.damage*squadPower(p)*p.rate/20)-1)<1e-10);
+ step(s,.01,{solo:{x:0,y:999}});assert.ok(p.y>=450);
  const a=difficulty(1,60,1,'endless'),b=difficulty(1,600,1,'endless');assert.ok(b.normalHp>a.normalHp&&b.damageScale>a.damageScale);assert.equal(b.eliteShoots,true);
 });
 test('吸血按实际伤害计算，过量伤害不回血，不能复活或超过恢复预算',()=>{
@@ -51,4 +77,23 @@ test('100个固定种子首关挂机均无法通关',t=>{
   while(s.status==='playing'&&s.time<150)step(s,1/30,{solo:{x:240,y:665}});
   assert.equal(s.status,'lost',`seed ${seed}`);
  }
+});
+
+
+test('200个固定种子选门回放，5分钟后的怪物压力增长快于构筑输出',()=>{
+ const samples={3:[],5:[],10:[]};const power=p=>fireVolley(p).reduce((n,b)=>n+b.damage,0)*Math.min(20,p.rate);
+ for(let seed=1;seed<=200;seed++){
+  let n=seed;const rng=()=>((n=(Math.imul(1664525,n)+1013904223)>>>0)/4294967296);
+  const s=createState(['solo'],1,'endless'),p=s.players[0];
+  for(let i=0;i<100;i++){
+   s.time=1+i*6;const g=rollGate(s,rng);const choices=[g.left,g.right].map(buff=>{const next=structuredClone(p);applyBuff(next,buff);return {buff,score:power(next)};});
+   const chosen=g.breakthrough&&choices[0].score===choices[1].score?
+    choices.find(c=>c.buff.kind===(p.damage/p.damageCap>=p.rate/p.rateCap?'damageCap':'rateCap')):choices.sort((a,b)=>b.score-a.score)[0];
+   applyBuff(p,chosen.buff);const minute=(i+1)/10;if(samples[minute])samples[minute].push(power(p));
+  }
+ }
+ const median=a=>a.sort((a,b)=>a-b)[Math.floor(a.length/2)];
+ const pressure=m=>{const d=difficulty(1,m*60,1,'endless');return d.normalHp/d.spawnInterval;};
+ assert.ok(median(samples[5])/median(samples[3])<pressure(5)/pressure(3));
+ assert.ok(median(samples[10])/median(samples[5])<pressure(10)/pressure(5));
 });

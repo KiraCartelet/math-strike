@@ -10,7 +10,7 @@ test('双人无尽同步、输入权威位置与延迟探测',async()=>{
  const a=client(),b=client();try{
  const hello=await receive(a,'hello');await receive(b,'hello');a.ws.send(JSON.stringify({type:'create'}));const room=await receive(a,'lobby');
  b.ws.send(JSON.stringify({type:'join',code:room.code}));await receive(b,'lobby');a.ws.send(JSON.stringify({type:'start',mode:'endless'}));await receive(a,'started');await receive(b,'started');
- assert.equal((await receive(a,'state')).state.mode,'endless');assert.equal((await receive(b,'state')).state.mode,'endless');
+ const first=await receive(a,'state');assert.equal(first.state.mode,'endless');assert.ok(first.state.players.every(p=>p.damageCap===30&&p.rateCap===6&&p.damageGrowth===0&&p.rateGrowth===0));assert.equal((await receive(b,'state')).state.mode,'endless');
  a.ws.send(JSON.stringify({type:'input',x:390,y:700}));let reached=false;
  for(let i=0;i<10;i++){const m=await receive(b,'state');if(m.state.players.find(p=>p.id===hello.id).x===390){reached=true;break;}}assert.ok(reached);
  a.ws.send(JSON.stringify({type:'ping',time:1234}));assert.equal((await receive(a,'pong')).time,1234);

@@ -51,3 +51,5 @@ header{grid-column:2;grid-row:1}.game-controls{grid-column:2;grid-row:2}.game-wr
  .pause-card h2{font-size:30px}.pause-card .tag{font-size:10px;letter-spacing:0}.pause-card button{font-size:16px}.pause-card .secondary{font-size:14px}
 }
 @media(max-width:359px){.shell{grid-template-columns:minmax(0,1fr) 88px;padding:8px;gap:0 8px}.stat-cell{padding:6px 4px}.stat-cell dd{font-size:14px}.stats-heading h3{font-size:12px}.health-stat strong{font-size:11px}h1 span{display:none}}
+
+.stat-cap{display:block;font-size:11px;font-weight:500;letter-spacing:0;color:#8ea9ba;margin-top:6px}.stat-cell.at-cap{border-color:#e5b560}.stat-cell.at-cap .stat-cap{color:#ffcf79}@media(max-width:850px){.stat-cap{font-size:10px;margin-top:4px}.stat-cell dd{font-size:15px}}
