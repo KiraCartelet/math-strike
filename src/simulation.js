@@ -1,6 +1,6 @@
 export const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 export function player(id,index=0){return {id,x:index?310:170,y:665,hp:100,maxHp:100,damage:10,rate:3,crew:1,shield:0,hurtCooldown:0,shot:0,kills:0,evolution:1,powerTime:0,spreadTime:0,barrierTime:0,barrier:0,lifesteal:0,healBudget:0,endless:false,damageGrowth:0,rateGrowth:0,damageCap:200,rateCap:12};}
-export function createState(ids=['solo'],stage=1,mode='campaign'){return {mode,nextBoss:mode==='endless'?60:40,bossKills:0,stage,time:0,status:'playing',players:ids.map((id,i)=>({...player(id,i),endless:mode==='endless',damageCap:mode==='endless'?30:200,rateCap:mode==='endless'?6:12})),enemies:[],bullets:[],gates:[],effects:[],score:0,spawn:0,gate:1,serial:0,gateCount:0,penaltyCount:0,items:[],itemTimer:7,lastItemKind:null,bossSpawned:false};}
+export function createState(ids=['solo'],stage=1,mode='campaign'){return {mode,nextBoss:mode==='endless'?60:40,bossKills:0,stage,time:0,status:'playing',players:ids.map((id,i)=>({...player(id,i),endless:mode==='endless',damageCap:mode==='endless'?40:200,rateCap:mode==='endless'?6:12})),enemies:[],bullets:[],gates:[],effects:[],score:0,spawn:0,gate:1,serial:0,gateCount:0,penaltyCount:0,items:[],itemTimer:7,lastItemKind:null,bossSpawned:false};}
 // 继承额外成长的30%；人数向上取整保留骨干，小队总开局输出最多为初始值5.5倍。
 export function carryStats(p){
  const crew=1+Math.min(4,Math.ceil(Math.max(0,p.crew-1)*.3));
@@ -35,13 +35,13 @@ const pick=(items,rng)=>items[Math.min(items.length-1,Math.floor(rng()*items.len
 export function rollBuff(kind,negative=false,rng=Math.random,mode='campaign'){
  const type=[...gateTypes,...breakthroughTypes].find(t=>t.kind===kind);
  if(!type)throw new Error('Unknown buff kind');
- if(kind==='damageCap'||kind==='rateCap'){if(negative)throw new Error('Unsupported penalty');const value=kind==='damageCap'?10:1;return {...type,value,negative:false,label:`${kind==='damageCap'?'伤害':'攻速'}上限 +${value}`};}
+ if(kind==='damageCap'||kind==='rateCap'){if(negative)throw new Error('Unsupported penalty');const value=kind==='damageCap'?15:1;return {...type,value,negative:false,label:`${kind==='damageCap'?'伤害':'攻速'}上限 +${value}`};}
  if(negative&&!['damage','rate'].includes(kind))throw new Error('Unsupported penalty');
  const value=negative?pick([8,10,10,12],rng):pick({
   crew:[1,2,2,3],damage:[1.15,1.25,1.35,1.35,1.5,1.65],
   lifesteal:[1,1,2,2,3],rate:[15,20,25,30,40,50],shield:[8,12,12,16,20],
  }[kind],rng);
- const label=mode==='endless'&&!negative&&['damage','rate'].includes(kind)?`${kind==='damage'?'攻击':'攻速'}成长 +${kind==='damage'?Math.round((value-1)*100):value}`:negative?`${kind==='damage'?'伤害':'攻速'} −${value}%`:
+ const label=mode==='endless'&&!negative&&['damage','rate'].includes(kind)?`${kind==='damage'?'伤害':'攻速'}强化`:negative?`${kind==='damage'?'伤害':'攻速'} −${value}%`:
   kind==='crew'?`队友 +${value}`:kind==='damage'?`伤害 ×${value}`:
   kind==='lifesteal'?`吸血 +${value}%`:kind==='rate'?`攻速 +${value}%`:`减伤 +${value}%`;
  return {...type,value,negative,label,...(negative?{symbol:'−',color:0xff7d95}:{})};
@@ -99,17 +99,18 @@ export function squadOffsets(crew){
 }
 // Adapt Isaac's square-root damage and delay-to-fire-rate structure to this game's base stats.
 export function recalculateEndless(p){
- p.damage=clamp(10*Math.sqrt(Math.max(.36,1+.024*p.damageGrowth)),6,p.damageCap);
+ p.damage=clamp(10*Math.sqrt(Math.max(.36,1+.08*p.damageGrowth)),6,p.damageCap);
  const delay=Math.max(33/p.rateCap,17-6*Math.sqrt(Math.max(0,1+.0195*p.rateGrowth)));
  p.rate=clamp(33/delay,2,p.rateCap);
 }
+const gainText=(before,after)=>{const visible=Math.abs(Number(after.toFixed(1))-Number(before.toFixed(1)));return visible>0?visible.toFixed(1):'<0.1';};
 export function applyBuff(p,buff){
  const {kind,value,negative}=buff;
  const before=p[kind];
  if(p.endless&&['damage','rate','damageCap','rateCap'].includes(kind)){
   if(kind==='damageCap'||kind==='rateCap')p[kind]=Math.min(1e100,p[kind]+value);
   if(kind==='damage')p.damageGrowth=negative?
-   ((Math.max(6,p.damage*(1-value/100))/10)**2-1)/.024:
+   ((Math.max(6,p.damage*(1-value/100))/10)**2-1)/.08:
    Math.min(1e100,p.damageGrowth+(value-1)*100);
   if(kind==='rate')p.rateGrowth=negative?
    (((17-33/Math.max(2,p.rate*(1-value/100)))/6)**2-1)/.0195:
@@ -123,9 +124,24 @@ export function applyBuff(p,buff){
  if(kind==='shield')p.shield=clamp(p.shield+value/100,0,.75);
  if(kind==='lifesteal')p.lifesteal=clamp(p.lifesteal+value/100,0,.15);
  p.evolution=Math.min(4,1+Math.floor((p.crew-1)/4)+(p.damage>=22?1:0));
- if(p.endless&&!negative&&['damage','rate'].includes(kind))return p[kind]===before?
-  '成长已储存 · 突破上限生效':`${kind==='damage'?'伤害':'攻速'} +${(p[kind]-before).toFixed(1)}`;
+ if(p.endless&&['damage','rate'].includes(kind))return Math.abs(p[kind]-before)<1e-8?
+  (negative?'已达属性下限':'强化已储存 · 突破上限生效'):`${kind==='damage'?'伤害':'攻速'} ${p[kind]>before?'+':'−'}${gainText(before,p[kind])}${kind==='rate'?'/秒':''}`;
  return before===p[kind]?'已达属性上限/下限':buff.label;
+}
+// Preview the same calculation used on pickup, against this client's own player.
+export function buffPreview(p,buff){
+ if(!p?.endless||!['damage','rate','damageCap','rateCap'].includes(buff.kind))return {label:buff.label,detail:''};
+ const next={...p};applyBuff(next,buff);
+ const kind=buff.kind,stat=kind==='damageCap'?'damage':kind==='rateCap'?'rate':kind;
+ const name=stat==='damage'?'伤害':'攻速',unit=stat==='rate'?'次/秒':'';
+ const fmt=n=>Math.abs(n)>=1e4?n.toExponential(1):n.toFixed(1);
+ const delta=next[stat]-p[stat];
+ if(kind==='damageCap'||kind==='rateCap')return {label:buff.label,
+  detail:delta>1e-8?`${fmt(p[stat])} → ${fmt(next[stat])}${unit}`:`上限 ${fmt(p[kind])} → ${fmt(next[kind])}${unit}`};
+ if(Math.abs(delta)<1e-8)return {label:`${name}${buff.negative?'已达下限':'已满'}`,detail:buff.negative?'已达属性下限':'强化储存 · 先突破上限'};
+ // Match the sidebar's visible precision rather than displaying hidden growth points.
+ return {label:`${name} ${delta>0?'+':'−'}${gainText(p[stat],next[stat])}${stat==='rate'?'/秒':''}`,
+  detail:`${fmt(p[stat])} → ${fmt(next[stat])}${unit}`};
 }
 // 固定时间曲线：玩家拿到强力增益后仍能享受优势，敌人不会按当前战力追涨。
 export function difficulty(stage,time,playerCount=1,mode='campaign'){
