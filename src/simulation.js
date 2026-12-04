@@ -31,7 +31,9 @@ export const gateTypes=[
  {symbol:'♥',color:0xff86ac,kind:'lifesteal'},
 ];
 const breakthroughTypes=[{symbol:'↑',color:0xffa967,kind:'damageCap'},{symbol:'↑',color:0xffe18f,kind:'rateCap'}];
-const growthLabel=(kind,value)=>`${kind==='damage'?'攻击':'攻速'}成长 +${kind==='damage'?Math.round((value-1)*100):value}`;
+// Rescale the existing random grades; their actual strength and probabilities stay identical.
+const growthDisplay=(kind,value)=>Math.round(20+80*(kind==='damage'?((value-1)*100-15)/50:(value-15)/35));
+const growthLabel=(kind,value)=>`${kind==='damage'?'攻击':'攻速'}成长 +${growthDisplay(kind,value)}`;
 const pick=(items,rng)=>items[Math.min(items.length-1,Math.floor(rng()*items.length))];
 export function rollBuff(kind,negative=false,rng=Math.random,mode='campaign'){
  const type=[...gateTypes,...breakthroughTypes].find(t=>t.kind===kind);
@@ -105,16 +107,26 @@ export function recalculateEndless(p){
  p.rate=clamp(33/delay,2,p.rateCap);
 }
 const gainText=(before,after)=>{const visible=Math.abs(Number(after.toFixed(1))-Number(before.toFixed(1)));return visible>0?visible.toFixed(1):'<0.1';};
+const damageGrowthFor=damage=>((damage-10)/2.5+15)**2-225;
+const rateGrowthFor=rate=>(((17-33/rate)/6)**2-1)/.0195;
 export function applyBuff(p,buff){
  const {kind,value,negative}=buff;
  const before=p[kind];
+ const bonusStat=kind==='damageCap'?'damage':kind==='rateCap'?'rate':null;
+ const beforeBonus=bonusStat?p[bonusStat]:0;
  if(p.endless&&['damage','rate','damageCap','rateCap'].includes(kind)){
-  if(kind==='damageCap'||kind==='rateCap')p[kind]=Math.min(1e100,p[kind]+value);
+  if(bonusStat){
+   p[kind]=Math.min(1e100,p[kind]+value);
+   recalculateEndless(p);
+   // Release banked growth first, then grant a small direct increase within the new cap.
+   if(kind==='damageCap')p.damageGrowth=Math.min(1e100,Math.max(p.damageGrowth,damageGrowthFor(Math.min(p.damageCap,p.damage+3))));
+   else p.rateGrowth=Math.min(1e100,Math.max(p.rateGrowth,rateGrowthFor(Math.min(p.rateCap,p.rate+.3))));
+  }
   if(kind==='damage')p.damageGrowth=negative?
-   ((Math.max(6,p.damage*(1-value/100))-10)/2.5+15)**2-225:
+   damageGrowthFor(Math.max(6,p.damage*(1-value/100))):
    Math.min(1e100,p.damageGrowth+(value-1)*100);
   if(kind==='rate')p.rateGrowth=negative?
-   (((17-33/Math.max(2,p.rate*(1-value/100)))/6)**2-1)/.0195:
+   rateGrowthFor(Math.max(2,p.rate*(1-value/100))):
    Math.min(1e100,p.rateGrowth+value);
   recalculateEndless(p);
  }else{
@@ -127,6 +139,7 @@ export function applyBuff(p,buff){
  p.evolution=Math.min(4,1+Math.floor((p.crew-1)/4)+(p.damage>=22?1:0));
  if(p.endless&&['damage','rate'].includes(kind))return Math.abs(p[kind]-before)<1e-8?
   (negative?'已达属性下限':'强化已储存 · 突破上限生效'):`${kind==='damage'?'伤害':'攻速'} ${p[kind]>before?'+':'−'}${gainText(before,p[kind])}${kind==='rate'?'/秒':''}`;
+ if(p.endless&&bonusStat)return `${buff.label} · ${bonusStat==='damage'?'伤害':'攻速'} +${gainText(beforeBonus,p[bonusStat])}${bonusStat==='rate'?'/秒':''}`;
  return before===p[kind]?'已达属性上限/下限':buff.label;
 }
 // Preview the same calculation used on pickup, against this client's own player.
@@ -134,11 +147,11 @@ export function buffPreview(p,buff){
  if(!p?.endless||!['damage','rate','damageCap','rateCap'].includes(buff.kind))return {label:buff.label,detail:''};
  const next={...p};applyBuff(next,buff);
  const kind=buff.kind,stat=kind==='damageCap'?'damage':kind==='rateCap'?'rate':kind;
- const name=stat==='damage'?'伤害':'攻速',unit=stat==='rate'?'次/秒':'';
+
  const fmt=n=>Math.abs(n)>=1e4?n.toExponential(1):n.toFixed(1);
  const delta=next[stat]-p[stat];
  if(kind==='damageCap'||kind==='rateCap')return {label:buff.label,
-  detail:delta>1e-8?`${fmt(p[stat])} → ${fmt(next[stat])}${unit}`:`上限 ${fmt(p[kind])} → ${fmt(next[kind])}${unit}`};
+  detail:`实际 +${Math.abs(delta)<1e-8?'0':gainText(p[stat],next[stat])}${stat==='rate'?'/秒':''} · ${fmt(p[stat])}→${fmt(next[stat])}`};
  const label=buff.negative?buff.label:growthLabel(kind,buff.value);
  if(Math.abs(delta)<1e-8)return {label,detail:buff.negative?'实际 −0 · 已达下限':'实际 +0 · 已满，先突破'};
  // Match the sidebar's visible precision rather than displaying hidden growth points.

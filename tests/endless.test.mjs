@@ -33,7 +33,7 @@ test('突破门按固定节奏提供两种上限选择，主标题显示随机�
  for(let i=0;i<30;i++){s.time=1+i*6;const g=rollGate(s,()=>.5);if(g.breakthrough){breaks++;assert.deepEqual([g.left.kind,g.right.kind].sort(),['damageCap','rateCap']);assert.equal(g.negative,false);}}
  assert.equal(breaks,5);
  const campaign=createState();campaign.time=55;campaign.gateCount=9;assert.equal(rollGate(campaign,()=>.5).breakthrough,false);
- assert.equal(rollBuff('damage',false,()=>.5,'endless').label,'攻击成长 +35');assert.ok(!rollBuff('rate',false,()=>.5,'endless').label.includes('%'));
+ assert.equal(rollBuff('damage',false,()=>.5,'endless').label,'攻击成长 +52');assert.ok(!rollBuff('rate',false,()=>.5,'endless').label.includes('%'));
  s.time=30;s.gateCount=4;assert.equal(rollGate(s,()=>0).negative,false);
 });
 test('15人以后人数输出递减，高攻速依旧折算且画面实体有界',()=>{
@@ -111,14 +111,41 @@ test('强化预览与实际结算一致，按各自角色计算且不改变原�
  const buff={kind:'damage',value:1.65,label:'伤害强化'};assert.equal(buffPreview(a,buff).label,buffPreview(b,buff).label);assert.notEqual(buffPreview(a,buff).detail,buffPreview(b,buff).detail);
 });
 test('首个攻击随机强化实际增加约1到5点，同等成长在高攻击时收益更少',()=>{
- const buff={kind:'damage',value:1.65,label:'攻击成长 +65'};
+ const buff={kind:'damage',value:1.65,label:'攻击成长 +100'};
  const p=createState(['solo'],1,'endless').players[0];applyBuff(p,buff);assert.ok(p.damage-10>=5&&p.damage-10<=5.2);
  const small=createState(['solo'],1,'endless').players[0];applyBuff(small,{kind:'damage',value:1.15});assert.ok(small.damage-10>=1&&small.damage-10<=2);
  let prior=Infinity;
  for(const attack of [10,20,30,40,60]){
   const q=createState(['solo'],1,'endless').players[0];q.damageCap=200;q.damage=attack;q.damageGrowth=((attack-10)/2.5+15)**2-225;
   const preview=buffPreview(q,buff);applyBuff(q,buff);const gain=q.damage-attack;assert.ok(gain>0&&gain<prior);prior=gain;
-  assert.equal(preview.label,'攻击成长 +65');assert.match(preview.detail,/实际/);if(attack===30)assert.match(preview.detail,/实际 \+3.4/);
+  assert.equal(preview.label,'攻击成长 +100');assert.match(preview.detail,/实际/);if(attack===30)assert.match(preview.detail,/实际 \+3.4/);
  }
- p.damageCap=p.damage;const full=buffPreview(p,buff);assert.equal(full.label,'攻击成长 +65');assert.match(full.detail,/已满.*突破/);
+ p.damageCap=p.damage;const full=buffPreview(p,buff);assert.equal(full.label,'攻击成长 +100');assert.match(full.detail,/已满.*突破/);
+});
+
+
+test('攻击与攻速随机成长显示20到100，实际强度与之前的随机档位一致',()=>{
+ for(const kind of ['damage','rate']){
+  const grades=new Set();for(let i=0;i<1000;i++){
+   const rng=()=>i/1000,buff=rollBuff(kind,false,rng,'endless'),baseline=rollBuff(kind,false,rng,'campaign');
+   assert.equal(buff.value,baseline.value);const grade=Number(buff.label.match(/\+(\d+)$/)[1]);assert.ok(Number.isInteger(grade)&&grade>=20&&grade<=100);grades.add(grade);
+  }
+  assert.ok(grades.has(20)&&grades.has(100));assert.ok(grades.size>=5);
+ }
+ const p=createState(['solo'],1,'endless').players[0],a=rollBuff('damage',false,()=>0,'endless'),b=rollBuff('damage',false,()=>.999,'endless');
+ const low={...p},high={...p};applyBuff(low,a);applyBuff(high,b);assert.ok(low.damage-10>=1.2&&low.damage-10<1.3);assert.ok(high.damage-10>=5&&high.damage-10<5.2);
+ const slow={...p},fast={...p};applyBuff(slow,rollBuff('rate',false,()=>0,'endless'));applyBuff(fast,rollBuff('rate',false,()=>.999,'endless'));assert.ok(slow.rate-3>.2&&slow.rate-3<.3);assert.ok(fast.rate-3>.8&&fast.rate-3<.9);
+});
+test('未满额时突破也立即增加攻击3或攻速0.3，后续强化不会覆盖增量',()=>{
+ for(const [kind,stat,bonus] of [['damageCap','damage',3],['rateCap','rate',.3]]){
+  const p=createState(['solo'],1,'endless').players[0],buff=rollBuff(kind),before=p[stat],oldCap=p[kind];
+  const preview=buffPreview(p,buff),message=applyBuff(p,buff);assert.ok(Math.abs(p[stat]-before-bonus)<1e-9);assert.equal(p[kind],oldCap+buff.value);assert.match(preview.detail,/实际/);assert.ok(message.includes(' +'+bonus.toFixed(1)));
+  const actual=p[stat];applyBuff(p,{kind:stat,value:stat==='damage'?1.15:15});assert.ok(p[stat]>actual);
+ }
+});
+test('接近满额和有储存成长时，突破释放成长且不超过新上限',()=>{
+ for(const [kind,stat] of [['damageCap','damage'],['rateCap','rate']]){
+  const p=createState(['solo'],1,'endless').players[0];for(let i=0;i<100;i++)applyBuff(p,{kind:stat,value:stat==='damage'?1.65:50});
+  const before=p[stat];applyBuff(p,rollBuff(kind));assert.ok(p[stat]>before);assert.ok(p[stat]<=p[kind]+1e-9);
+ }
 });
