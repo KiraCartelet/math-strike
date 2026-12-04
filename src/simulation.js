@@ -124,10 +124,10 @@ export function applyBuff(p,buff){
   }
   if(kind==='damage')p.damageGrowth=negative?
    damageGrowthFor(Math.max(6,p.damage*(1-value/100))):
-   Math.min(1e100,p.damageGrowth+(value-1)*100);
+   Math.min(1e100,p.damageGrowth+(value-1)*115);
   if(kind==='rate')p.rateGrowth=negative?
    rateGrowthFor(Math.max(2,p.rate*(1-value/100))):
-   Math.min(1e100,p.rateGrowth+value);
+   Math.min(1e100,p.rateGrowth+value*1.15);
   recalculateEndless(p);
  }else{
   if(kind==='crew')p.crew=clamp(p.crew+value,1,p.endless?1e100:15);

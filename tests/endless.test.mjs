@@ -110,21 +110,21 @@ test('强化预览与实际结算一致，按各自角色计算且不改变原�
  const a=createState(['a'],1,'endless').players[0],b=structuredClone(a);applyBuff(b,{kind:'damage',value:1.65});
  const buff={kind:'damage',value:1.65,label:'伤害强化'};assert.equal(buffPreview(a,buff).label,buffPreview(b,buff).label);assert.notEqual(buffPreview(a,buff).detail,buffPreview(b,buff).detail);
 });
-test('首个攻击随机强化实际增加约1到5点，同等成长在高攻击时收益更少',()=>{
+test('首个攻击随机强化实际增加约1到6点，同等成长在高攻击时收益更少',()=>{
  const buff={kind:'damage',value:1.65,label:'攻击成长 +100'};
- const p=createState(['solo'],1,'endless').players[0];applyBuff(p,buff);assert.ok(p.damage-10>=5&&p.damage-10<=5.2);
+ const p=createState(['solo'],1,'endless').players[0];applyBuff(p,buff);assert.ok(p.damage-10>=5.7&&p.damage-10<=5.9);
  const small=createState(['solo'],1,'endless').players[0];applyBuff(small,{kind:'damage',value:1.15});assert.ok(small.damage-10>=1&&small.damage-10<=2);
  let prior=Infinity;
  for(const attack of [10,20,30,40,60]){
   const q=createState(['solo'],1,'endless').players[0];q.damageCap=200;q.damage=attack;q.damageGrowth=((attack-10)/2.5+15)**2-225;
   const preview=buffPreview(q,buff);applyBuff(q,buff);const gain=q.damage-attack;assert.ok(gain>0&&gain<prior);prior=gain;
-  assert.equal(preview.label,'攻击成长 +100');assert.match(preview.detail,/实际/);if(attack===30)assert.match(preview.detail,/实际 \+3.4/);
+  assert.equal(preview.label,'攻击成长 +100');assert.match(preview.detail,/实际/);if(attack===30)assert.match(preview.detail,/实际 \+3.9/);
  }
  p.damageCap=p.damage;const full=buffPreview(p,buff);assert.equal(full.label,'攻击成长 +100');assert.match(full.detail,/已满.*突破/);
 });
 
 
-test('攻击与攻速随机成长显示20到100，实际强度与之前的随机档位一致',()=>{
+test('攻击与攻速随机成长显示20到100，档位保持20到100且实际收益小幅提高',()=>{
  for(const kind of ['damage','rate']){
   const grades=new Set();for(let i=0;i<1000;i++){
    const rng=()=>i/1000,buff=rollBuff(kind,false,rng,'endless'),baseline=rollBuff(kind,false,rng,'campaign');
@@ -133,8 +133,8 @@ test('攻击与攻速随机成长显示20到100，实际强度与之前的随机
   assert.ok(grades.has(20)&&grades.has(100));assert.ok(grades.size>=5);
  }
  const p=createState(['solo'],1,'endless').players[0],a=rollBuff('damage',false,()=>0,'endless'),b=rollBuff('damage',false,()=>.999,'endless');
- const low={...p},high={...p};applyBuff(low,a);applyBuff(high,b);assert.ok(low.damage-10>=1.2&&low.damage-10<1.3);assert.ok(high.damage-10>=5&&high.damage-10<5.2);
- const slow={...p},fast={...p};applyBuff(slow,rollBuff('rate',false,()=>0,'endless'));applyBuff(fast,rollBuff('rate',false,()=>.999,'endless'));assert.ok(slow.rate-3>.2&&slow.rate-3<.3);assert.ok(fast.rate-3>.8&&fast.rate-3<.9);
+ const low={...p},high={...p};applyBuff(low,a);applyBuff(high,b);assert.ok(low.damage-10>=1.4&&low.damage-10<1.5);assert.ok(high.damage-10>=5.7&&high.damage-10<5.9);
+ const slow={...p},fast={...p};applyBuff(slow,rollBuff('rate',false,()=>0,'endless'));applyBuff(fast,rollBuff('rate',false,()=>.999,'endless'));assert.ok(slow.rate-3>.2&&slow.rate-3<.3);assert.ok(fast.rate-3>.95&&fast.rate-3<1.05);
 });
 test('未满额时突破也立即增加攻击3或攻速0.3，后续强化不会覆盖增量',()=>{
  for(const [kind,stat,bonus] of [['damageCap','damage',3],['rateCap','rate',.3]]){
