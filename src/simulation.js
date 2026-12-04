@@ -82,10 +82,11 @@ export function applyItem(p,kind){
 export function combatColumns(p){return Math.min(10,volleyColumns(p.crew)+(p.spreadTime>0?2:0));}
 // Keep early squad growth; additional recruits beyond 15 have square-root output gains.
 export function squadPower(p){return p.endless&&p.crew>15?15+Math.sqrt(p.crew-15):p.crew;}
+export function defenseMultiplier(p){return p.endless?1+.6*p.shield:1;}
 export function fireVolley(p){
  const base=volleyColumns(p.crew),count=combatColumns(p),spread=p.spreadTime>0,powered=p.powerTime>0;
  // 保留原来的直射弹道与伤害，额外两翼共增加15%输出，单目标火力不会被稀释。
- const total=Math.min(1e100,p.damage*squadPower(p)*(powered?1.5:1)*Math.max(1,p.rate/20));
+ const total=Math.min(1e100,p.damage*squadPower(p)*defenseMultiplier(p)*(powered?1.5:1)*Math.max(1,p.rate/20));
  return Array.from({length:count},(_,j)=>{
   const wing=spread&&(j===0||j===count-1);
   return {x:p.x+(j-(count-1)/2)*18,y:p.y-25,v:0,
@@ -100,52 +101,58 @@ export function squadOffsets(crew){
   return {x:(col-(n-1)/2)*24,y:(row+1)*25};
  });
 }
-// Adapt Isaac's square-root damage and delay-to-fire-rate structure to this game's base stats.
-export function recalculateEndless(p){
- p.damage=clamp(10+2.5*(Math.sqrt(Math.max(0,225+p.damageGrowth))-15),6,p.damageCap);
- const delay=Math.max(33/p.rateCap,17-6*Math.sqrt(Math.max(0,1+.0195*p.rateGrowth)));
- p.rate=clamp(33/delay,2,p.rateCap);
-}
+// Growth is relative to today's cap, so a breakthrough restores growth potential.
 const gainText=(before,after)=>{const visible=Math.abs(Number(after.toFixed(1))-Number(before.toFixed(1)));return visible>0?visible.toFixed(1):'<0.1';};
-const damageGrowthFor=damage=>((damage-10)/2.5+15)**2-225;
-const rateGrowthFor=rate=>(((17-33/rate)/6)**2-1)/.0195;
+const growthPoints=(kind,value)=>10+.9*growthDisplay(kind,value);
+function growStat(p,stat,points){
+ const cap=p[stat+'Cap'],bank=stat+'Growth';
+ const ratio=clamp(p[stat]/cap,0,1);
+ const amount=cap*(stat==='damage'?.18:.28)*(points/100)*(1-ratio)**.75;
+ const actual=Math.min(cap-p[stat],amount);
+ p[stat]=clamp(p[stat]+actual,stat==='damage'?6:2,cap);
+ const consumed=amount>0?points*actual/amount:0;
+ p[bank]=Math.min(1e100,p[bank]+Math.max(0,points-consumed));
+}
 export function applyBuff(p,buff){
  const {kind,value,negative}=buff;
  const before=p[kind];
  const bonusStat=kind==='damageCap'?'damage':kind==='rateCap'?'rate':null;
  const beforeBonus=bonusStat?p[bonusStat]:0;
+ let healthGain=0;
  if(p.endless&&['damage','rate','damageCap','rateCap'].includes(kind)){
   if(bonusStat){
    p[kind]=Math.min(1e100,p[kind]+value);
-   recalculateEndless(p);
-   // Release banked growth first, then grant a small direct increase within the new cap.
-   if(kind==='damageCap')p.damageGrowth=Math.min(1e100,Math.max(p.damageGrowth,damageGrowthFor(Math.min(p.damageCap,p.damage+3))));
-   else p.rateGrowth=Math.min(1e100,Math.max(p.rateGrowth,rateGrowthFor(Math.min(p.rateCap,p.rate+.3))));
-  }
-  if(kind==='damage')p.damageGrowth=negative?
-   damageGrowthFor(Math.max(6,p.damage*(1-value/100))):
-   Math.min(1e100,p.damageGrowth+(value-1)*115);
-  if(kind==='rate')p.rateGrowth=negative?
-   rateGrowthFor(Math.max(2,p.rate*(1-value/100))):
-   Math.min(1e100,p.rateGrowth+value*1.15);
-  recalculateEndless(p);
+   p[bonusStat]=Math.min(p[kind],p[bonusStat]+(bonusStat==='damage'?3:.3));
+   const bank=bonusStat+'Growth',stored=p[bank];p[bank]=0;
+   if(stored>0)growStat(p,bonusStat,stored);
+  }else if(negative){
+   p[kind]=clamp(p[kind]*(1-value/100),kind==='damage'?6:2,p[kind+'Cap']);
+  }else growStat(p,kind,growthPoints(kind,value));
  }else{
   if(kind==='crew')p.crew=clamp(p.crew+value,1,p.endless?1e100:15);
   if(kind==='damage')p.damage=clamp(p.damage*(negative?1-value/100:value),6,200);
   if(kind==='rate')p.rate=clamp(p.rate*(1+(negative?-value:value)/100),2,12);
  }
- if(kind==='shield')p.shield=clamp(p.shield+value/100,0,.75);
+ if(kind==='shield'){
+  p.shield=clamp(p.shield+value/100,0,.75);
+  if(p.endless&&p.shield>before){
+   healthGain=Math.max(1,Math.round((p.shield-before)*80));p.maxHp+=healthGain;
+   if(p.hp>0)p.hp=Math.min(p.maxHp,p.hp+healthGain);
+  }
+ }
  if(kind==='lifesteal')p.lifesteal=clamp(p.lifesteal+value/100,0,.15);
  p.evolution=Math.min(4,1+Math.floor((p.crew-1)/4)+(p.damage>=22?1:0));
  if(p.endless&&['damage','rate'].includes(kind))return Math.abs(p[kind]-before)<1e-8?
   (negative?'已达属性下限':'强化已储存 · 突破上限生效'):`${kind==='damage'?'伤害':'攻速'} ${p[kind]>before?'+':'−'}${gainText(before,p[kind])}${kind==='rate'?'/秒':''}`;
  if(p.endless&&bonusStat)return `${buff.label} · ${bonusStat==='damage'?'伤害':'攻速'} +${gainText(beforeBonus,p[bonusStat])}${bonusStat==='rate'?'/秒':''}`;
+ if(healthGain>0)return `减伤 +${Math.round((p.shield-before)*100)}% · 生命 +${healthGain} · 防线火力提升`;
  return before===p[kind]?'已达属性上限/下限':buff.label;
 }
 // Preview the same calculation used on pickup, against this client's own player.
 export function buffPreview(p,buff){
- if(!p?.endless||!['damage','rate','damageCap','rateCap'].includes(buff.kind))return {label:buff.label,detail:''};
+ if(!p?.endless||!['damage','rate','damageCap','rateCap','shield'].includes(buff.kind))return {label:buff.label,detail:''};
  const next={...p};applyBuff(next,buff);
+ if(buff.kind==='shield')return {label:`减伤 +${Math.round((next.shield-p.shield)*100)}%`,detail:next.shield>p.shield?`生命 +${next.maxHp-p.maxHp} · 火力 +${Math.round((defenseMultiplier(next)-defenseMultiplier(p))*100)}%`:'减伤已满'};
  const kind=buff.kind,stat=kind==='damageCap'?'damage':kind==='rateCap'?'rate':kind;
 
  const fmt=n=>Math.abs(n)>=1e4?n.toExponential(1):n.toFixed(1);
@@ -172,7 +179,7 @@ export function difficulty(stage,time,playerCount=1,mode='campaign'){
   eliteSpeed:40+25*progress+Math.min(30,n*3),
   spawnInterval:Math.max(.18,(1.7-1.05*progress)/((1+Math.max(0,playerCount-1)*.25)*(1+Math.min(1.25,n*.13))*(1+.12*progress))),
   eliteChance:time<Math.max(5,12-n*1.5)?0:Math.min(.6,.08+.035*n+.24*clamp((time-12)/28,0,1)),
-  damageScale:(1+n*.1)*(mode==='endless'?1+time/90:1),
+  damageScale:mode==='endless'?1+.12*n+.65*Math.log1p(n):1+n*.1,
   bossHp:Math.round(918*growth*(1+.4*n+.035*n*n)*(1+.04*Math.min(n,8))*(1+Math.max(0,playerCount-1)*.65)),
   bossShots:5+2*Math.min(2,Math.floor(n/2)),
   bossInterval:Math.max(.7,(1.9-n*.1-clamp((time-40)/40,0,1)*.6)*.92),

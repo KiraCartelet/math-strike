@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createState,step,applyBuff,advanceState,difficulty,fireVolley,squadOffsets,squadPower,rollGate,rollBuff,buffPreview} from '../src/simulation.js';
+import {createState,step,applyBuff,advanceState,difficulty,fireVolley,squadOffsets,squadPower,rollGate,rollBuff,buffPreview,defenseMultiplier} from '../src/simulation.js';
 import {presentation,position} from '../src/network.js';
 test('无尽每分钟刷Boss，击杀不结算，失败重开仍为无尽',()=>{
  const s=createState(['a','b'],1,'endless');s.players.forEach(p=>p.shot=999);
@@ -10,24 +10,25 @@ test('无尽每分钟刷Boss，击杀不结算，失败重开仍为无尽',()=>{
  s.time=119.99;step(s,.02);assert.equal(s.enemies.filter(e=>e.boss).length,1);assert.equal(s.nextBoss,180);
  s.status='lost';const retry=advanceState(s);assert.equal(retry.mode,'endless');assert.equal(retry.time,0);assert.equal(retry.players[0].endless,true);
 });
-test('普通强化达到当前上限后储存成长，突破后释放，失败重开清空',()=>{
+test('满额强化储存，突破释放储存收益并清除失败局的储存',()=>{
  const s=createState(['solo'],1,'endless'),p=s.players[0];
  for(let i=0;i<100;i++){applyBuff(p,{kind:'damage',value:1.5});applyBuff(p,{kind:'rate',value:30});}
- assert.equal(p.damage,40);assert.equal(p.rate,6);
- const savedDamage=p.damageGrowth,savedRate=p.rateGrowth;
+ assert.equal(p.damage,40);assert.equal(p.rate,6);const a=p.damageGrowth,b=p.rateGrowth;assert.ok(a>0&&b>0);
  applyBuff(p,{kind:'damageCap',value:15,label:'伤害上限 +15'});applyBuff(p,{kind:'rateCap',value:1,label:'攻速上限 +1'});
- assert.equal(p.damage,55);assert.equal(p.rate,7);assert.equal(p.damageGrowth,savedDamage);assert.equal(p.rateGrowth,savedRate);
+ assert.equal(p.damage,55);assert.equal(p.rate,7);assert.ok(p.damageGrowth<a&&p.rateGrowth<b);assert.ok(p.damageGrowth>=0&&p.rateGrowth>=0);
  s.status='lost';const fresh=advanceState(s).players[0];assert.equal(fresh.damageCap,40);assert.equal(fresh.rateCap,6);assert.equal(fresh.damageGrowth,0);assert.equal(fresh.rateGrowth,0);
 });
-test('同等攻击成长的绝对收益递减，攻速经射击间隔换算且在上限内',()=>{
- const p=createState(['solo'],1,'endless').players[0];applyBuff(p,{kind:'damageCap',value:100});
- let gain=Infinity;for(let i=0;i<30;i++){const before=p.damage;applyBuff(p,{kind:'damage',value:1.35});const delta=p.damage-before;assert.ok(delta>0&&delta<gain);gain=delta;}
- assert.ok(p.damage<10*1.35**30/50);
- let prev=3;for(let i=0;i<30;i++){applyBuff(p,{kind:'rate',value:30});assert.ok(p.rate>=prev&&p.rate<=6);prev=p.rate;}
- assert.equal(p.rate,6);
- const damage=p.damage,rate=p.rate;applyBuff(p,{kind:'damage',value:10,negative:true});applyBuff(p,{kind:'rate',value:10,negative:true});
- assert.ok(Math.abs(p.damage-damage*.9)<1e-9);assert.ok(Math.abs(p.rate-rate*.9)<1e-9);
+
+test('攻击和攻速按当前值占上限比例递减，突破后同一成长恢复更高收益',()=>{
+ for(const [kind,cap] of [['damage',40],['rate',6]]){
+  const buff={kind,value:kind==='damage'?1.65:50};let prev=Infinity;
+  for(const ratio of [.4,.55,.7,.9]){const p=createState(['solo'],1,'endless').players[0];p[kind]=cap*ratio;const before=p[kind];applyBuff(p,buff);const gain=p[kind]-before;assert.ok(gain>0&&gain<prev);prev=gain;}
+  const p=createState(['solo'],1,'endless').players[0];p[kind]=cap*.75;const q={...p};applyBuff(q,buff);const oldGain=q[kind]-p[kind];
+  applyBuff(p,rollBuff(kind+'Cap'));const before=p[kind];applyBuff(p,buff);assert.ok(p[kind]-before>oldGain);
+  const current=p[kind];applyBuff(p,{kind,value:10,negative:true});assert.ok(Math.abs(p[kind]-current*.9)<1e-9);
+ }
 });
+
 test('突破门按固定节奏提供两种上限选择，主标题显示随机成长值',()=>{
  const s=createState(['solo'],1,'endless');let breaks=0;
  for(let i=0;i<30;i++){s.time=1+i*6;const g=rollGate(s,()=>.5);if(g.breakthrough){breaks++;assert.deepEqual([g.left.kind,g.right.kind].sort(),['damageCap','rateCap']);assert.equal(g.negative,false);}}
@@ -110,21 +111,18 @@ test('强化预览与实际结算一致，按各自角色计算且不改变原�
  const a=createState(['a'],1,'endless').players[0],b=structuredClone(a);applyBuff(b,{kind:'damage',value:1.65});
  const buff={kind:'damage',value:1.65,label:'伤害强化'};assert.equal(buffPreview(a,buff).label,buffPreview(b,buff).label);assert.notEqual(buffPreview(a,buff).detail,buffPreview(b,buff).detail);
 });
-test('首个攻击随机强化实际增加约1到6点，同等成长在高攻击时收益更少',()=>{
+test('首个攻击增益保持温和，同一成长在相同上限下越接近满额收益越少',()=>{
  const buff={kind:'damage',value:1.65,label:'攻击成长 +100'};
  const p=createState(['solo'],1,'endless').players[0];applyBuff(p,buff);assert.ok(p.damage-10>=5.7&&p.damage-10<=5.9);
- const small=createState(['solo'],1,'endless').players[0];applyBuff(small,{kind:'damage',value:1.15});assert.ok(small.damage-10>=1&&small.damage-10<=2);
- let prior=Infinity;
- for(const attack of [10,20,30,40,60]){
-  const q=createState(['solo'],1,'endless').players[0];q.damageCap=200;q.damage=attack;q.damageGrowth=((attack-10)/2.5+15)**2-225;
-  const preview=buffPreview(q,buff);applyBuff(q,buff);const gain=q.damage-attack;assert.ok(gain>0&&gain<prior);prior=gain;
-  assert.equal(preview.label,'攻击成长 +100');assert.match(preview.detail,/实际/);if(attack===30)assert.match(preview.detail,/实际 \+3.9/);
+ let previous=Infinity;for(const attack of [10,20,30,35]){
+  const q=createState(['solo'],1,'endless').players[0];q.damage=attack;
+  const preview=buffPreview(q,buff);applyBuff(q,buff);const gain=q.damage-attack;assert.ok(gain>0&&gain<previous);previous=gain;
+  assert.equal(preview.label,'攻击成长 +100');assert.match(preview.detail,/实际/);if(attack===30)assert.match(preview.detail,/实际 \+2.5/);
  }
- p.damageCap=p.damage;const full=buffPreview(p,buff);assert.equal(full.label,'攻击成长 +100');assert.match(full.detail,/已满.*突破/);
+ p.damage=p.damageCap;const full=buffPreview(p,buff);assert.equal(full.label,'攻击成长 +100');assert.match(full.detail,/已满.*突破/);
 });
 
-
-test('攻击与攻速随机成长显示20到100，档位保持20到100且实际收益小幅提高',()=>{
+test('攻击与攻速随机成长显示20到100，档位保持20到100且起步收益保持温和',()=>{
  for(const kind of ['damage','rate']){
   const grades=new Set();for(let i=0;i<1000;i++){
    const rng=()=>i/1000,buff=rollBuff(kind,false,rng,'endless'),baseline=rollBuff(kind,false,rng,'campaign');
@@ -133,7 +131,7 @@ test('攻击与攻速随机成长显示20到100，档位保持20到100且实际�
   assert.ok(grades.has(20)&&grades.has(100));assert.ok(grades.size>=5);
  }
  const p=createState(['solo'],1,'endless').players[0],a=rollBuff('damage',false,()=>0,'endless'),b=rollBuff('damage',false,()=>.999,'endless');
- const low={...p},high={...p};applyBuff(low,a);applyBuff(high,b);assert.ok(low.damage-10>=1.4&&low.damage-10<1.5);assert.ok(high.damage-10>=5.7&&high.damage-10<5.9);
+ const low={...p},high={...p};applyBuff(low,a);applyBuff(high,b);assert.ok(low.damage-10>=1.6&&low.damage-10<1.7);assert.ok(high.damage-10>=5.7&&high.damage-10<5.9);
  const slow={...p},fast={...p};applyBuff(slow,rollBuff('rate',false,()=>0,'endless'));applyBuff(fast,rollBuff('rate',false,()=>.999,'endless'));assert.ok(slow.rate-3>.2&&slow.rate-3<.3);assert.ok(fast.rate-3>.95&&fast.rate-3<1.05);
 });
 test('未满额时突破也立即增加攻击3或攻速0.3，后续强化不会覆盖增量',()=>{
@@ -148,4 +146,25 @@ test('接近满额和有储存成长时，突破释放成长且不超过新上�
   const p=createState(['solo'],1,'endless').players[0];for(let i=0;i<100;i++)applyBuff(p,{kind:stat,value:stat==='damage'?1.65:50});
   const before=p[stat];applyBuff(p,rollBuff(kind));assert.ok(p[stat]>before);assert.ok(p[stat]<=p[kind]+1e-9);
  }
+});
+
+
+test('同一当前攻击在更高上限下恢复成长速度，相同比例保留相对收益',()=>{
+ const base=createState(['solo'],1,'endless').players[0];base.damage=30;const buff={kind:'damage',value:1.65};
+ const a={...base},b={...base,damageCap:80};applyBuff(a,buff);applyBuff(b,buff);assert.ok(b.damage-30>(a.damage-30)*2);
+ const c={...base,damage:20},d={...base,damage:40,damageCap:80};applyBuff(c,buff);applyBuff(d,buff);assert.ok(Math.abs((c.damage-20)/40-(d.damage-40)/80)<1e-10);
+});
+test('无尽减伤同时增加生命、回复与有限火力，满额不能反复刷生命或复活',()=>{
+ const p=createState(['solo'],1,'endless').players[0];p.hp=50;const buff=rollBuff('shield',false,()=>.999,'endless');
+ const preview=buffPreview(p,buff);assert.match(preview.detail,/生命.*火力/);applyBuff(p,buff);assert.equal(p.shield,.2);assert.equal(p.maxHp,116);assert.equal(p.hp,66);assert.ok(Math.abs(defenseMultiplier(p)-1.12)<1e-10);
+ const total=fireVolley(p).reduce((n,b)=>n+b.damage,0);assert.ok(Math.abs(total-11.2)<1e-10);
+ for(let i=0;i<10;i++)applyBuff(p,buff);assert.equal(p.shield,.75);assert.equal(p.maxHp,160);assert.ok(Math.abs(defenseMultiplier(p)-1.45)<1e-10);
+ const hp=p.maxHp;applyBuff(p,buff);assert.equal(p.maxHp,hp);p.hp=0;const dead=createState(['solo'],1,'endless').players[0];dead.hp=0;applyBuff(dead,buff);assert.equal(dead.hp,0);
+});
+test('10分钟满减伤构筑可承受多次Boss命中，但连续漏精英仍会失败',()=>{
+ const make=()=>{const s=createState(['solo'],1,'endless');s.time=600;s.spawn=s.gate=s.itemTimer=999;const p=s.players[0];p.shot=999;for(let i=0;i<4;i++)applyBuff(p,{kind:'shield',value:20});return s;};
+ const s=make(),p=s.players[0],damage=32*difficulty(1,600,1,'endless').damageScale;assert.ok(damage*.25<35);
+ for(let i=0;i<3;i++){p.hurtCooldown=0;s.bullets=[{x:p.x,y:p.y,v:0,owner:'enemy',damage}];step(s,.01);}
+ assert.ok(p.hp>60);assert.equal(s.status,'playing');
+ const leaking=make();leaking.enemies=Array.from({length:10},(_,i)=>({id:100+i,x:400,y:826,hp:100,maxHp:100,r:23,speed:0,boss:false,fire:999}));step(leaking,.01);assert.equal(leaking.status,'lost');
 });
