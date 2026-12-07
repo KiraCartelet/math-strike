@@ -1,0 +1,10 @@
+// Keep navigation pending while the player checks or uploads a noteworthy run.
+export function setupRunExit({onUpload,onLeave,onCancel}:{onUpload:()=>void;onLeave:()=>void;onCancel:()=>void}){
+ const panel=document.createElement('dialog');panel.id='run-exit-dialog';panel.setAttribute('aria-labelledby','run-exit-title');panel.innerHTML=`<div class="community-content"><h2 id="run-exit-title">返回首页前</h2><p id="run-exit-message" role="status"></p><div class="run-exit-actions"><button class="primary" id="run-exit-upload" hidden>结束并上传记录</button><button class="secondary" id="run-exit-cancel">留在当前页面</button><button class="secondary" id="run-exit-leave">不上传，返回首页</button></div></div>`;document.body.append(panel);
+ let cancel=()=>{},generation=0;const message=panel.querySelector<HTMLElement>('#run-exit-message')!,upload=panel.querySelector<HTMLButtonElement>('#run-exit-upload')!;
+ function close(){generation++;if(panel.open)panel.close();}
+ panel.querySelector('#run-exit-cancel')!.addEventListener('click',()=>{close();cancel();onCancel();});
+ panel.querySelector('#run-exit-leave')!.addEventListener('click',()=>{close();onLeave();});upload.onclick=()=>{close();onUpload();};
+ panel.addEventListener('cancel',e=>{e.preventDefault();close();cancel();onCancel();});panel.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();close();cancel();onCancel();}});
+ return {isOpen:()=>panel.open,async open({score,record,check,restore}:{score:number;record:boolean;check:()=>Promise<boolean|null>;restore:()=>void}){if(panel.open)return;cancel=restore;const seq=++generation;upload.hidden=true;message.textContent='正在检查本局是否可以进入排行榜…';panel.showModal();panel.querySelector<HTMLButtonElement>('#run-exit-cancel')!.focus();const eligible=record?true:await check();if(seq!==generation||!panel.open)return;if(eligible===false){close();onLeave();return;}message.textContent=record?`本局 ${score.toLocaleString()} 分刷新了本机最高纪录，要先上传再离开吗？`:eligible===null?`暂时无法检查榜单。本局 ${score.toLocaleString()} 分仍可尝试上传，也可以留在当前页面。`:`本局 ${score.toLocaleString()} 分有望进入前五，要先上传再离开吗？`;upload.hidden=false;upload.focus();}};
+}
