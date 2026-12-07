@@ -1,38 +1,61 @@
 // Adapted mechanics for Math Strike; values intentionally differ from League of Legends.
 export const hexCatalog=[
- {id:'inferno',stats:{},name:'扳机炼狱',tag:'连射 · 吸血',color:'#ffad72',description:'2秒内命中10次，向命中点周围最多6个敌人释放火力脉冲；随后3秒对残血目标暴击、吸血+5%。冷却5秒。'},
- {id:'faith',stats:{},name:'濒死信念',tag:'生存 · 复苏',color:'#ff9dbb',description:'濒死时4秒后复苏，恢复50%最大生命，获得2秒无敌和4秒25%额外输出；触发冷却120秒，冷却期间再死亡仍会失败。'},
- {id:'mind',stats:{},name:'超强大脑',tag:'攻击 · 护盾',color:'#81d7ff',description:'获得随基础攻击和攻速成长的护盾，上限为最大生命40%；破盾后12秒重建，与补给护盾独立。'},
- {id:'icathia',stats:{},name:'艾卡西亚的陷落',tag:'生命 · 灼烧',color:'#c7a0ff',description:'每0.5秒灼烧自身100范围内最多12个敌人。伤害随武器输出和最大生命成长，适合护盾、减伤构筑。'},
- {id:'ultimate',stats:{},name:'终极蜕变',tag:'武器 · 棱彩',color:'#f8d987',description:'当前武器立即满级并进化：步枪狙击追加半伤第二枪；导弹处决锁定2个目标、范围+25%；轨道枪穿透+2、扫射变宽。切枪后进化保留。'},
- {id:'jewel',stats:{critChance:.50,critDamage:.50},name:'珠光护手',tag:'暴击 · 技能',color:'#f4b3ff',description:'获得50个百分点暴击率和50个百分点暴伤，满级技能可以暴击；超过100%的暴击率按1:1转为暴伤，暴伤超过当前上限时储存，突破后释放。附加触发不重复暴击。'},
- {id:'titan',stats:{attack:.15},name:'歌利亚巨人',tag:'生命 · 防线',color:'#99dfad',description:'攻击提高15%，最大生命提高35%，立即补足增加的生命；吸血每秒恢复上限、护盾及灼烧光环随生命联动提升。'},
- {id:'blood',stats:{},name:'鲜血护盾',tag:'吸血 · 转化',color:'#ff9ca9',description:'吸血+3%（仍受15%上限限制）。满血时将50%溢出吸血转为护盾，最多储存20%最大生命，与突破回响共用额度。'},
- {id:'compound',stats:{},name:'复利引擎',tag:'数学 · 成长',color:'#77efc5',description:'正向攻击、攻速门的成长收益提高20%；队友门额外增加1人。属性上限仍有效。'},
- {id:'echo',stats:{},name:'突破回响',tag:'上限 · 护盾',color:'#ffe18f',description:'上限突破的上限增量与即时属性增量提高至1.5倍；同时回复10%最大生命并获得15%最大生命护盾，共享护盾上限20%。'},
- {id:'cooldown',stats:{},name:'冷却传动',tag:'攻速 · 满级技能',color:'#84dce2',description:'满级技能冷却缩短25%；正向攻速门再减少1秒剩余冷却。高攻速成长流也能强化专属技能。'},
- {id:'giant',stats:{},name:'巨人杀手',tag:'精英 · Boss',color:'#eab18a',description:'对精英与Boss的全部伤害提高25%，可与步枪狙击、导弹重弹和轨道枪扫射联动。'},
+ {id:'inferno',tier:'gold',stats:{},name:'扳机炼狱',tag:'连射 · 吸血',color:'#ffad72',description:'2秒内命中10次，向命中点周围最多6个敌人释放火力脉冲；随后3秒对残血目标暴击、吸血+5%。冷却5秒。'},
+ {id:'faith',tier:'silver',stats:{},name:'濒死信念',tag:'生存 · 复苏',color:'#ff9dbb',description:'濒死时4秒后复苏，恢复50%最大生命，获得2秒无敌和4秒25%额外输出；触发冷却120秒，冷却期间再死亡仍会失败。'},
+ {id:'mind',tier:'silver',stats:{},name:'超强大脑',tag:'攻击 · 护盾',color:'#81d7ff',description:'获得随基础攻击和攻速成长的护盾，上限为最大生命40%；破盾后12秒重建，与补给护盾独立。'},
+ {id:'icathia',tier:'silver',stats:{},name:'艾卡西亚的陷落',tag:'生命 · 灼烧',color:'#c7a0ff',description:'每0.5秒灼烧自身100范围内最多12个敌人。伤害随武器输出和最大生命成长，适合护盾、减伤构筑。'},
+ {id:'ultimate',tier:'gold',stats:{},name:'终极蜕变',tag:'武器 · 进化',color:'#f8d987',description:'当前武器立即满级并进化：步枪狙击追加半伤第二枪；导弹处决锁定2个目标、范围+25%；轨道枪穿透+2、扫射变宽。切枪后进化保留。'},
+ {id:'jewel',tier:'prismatic',stats:{critChance:.50,critDamage:.50},name:'珠光护手',tag:'暴击 · 技能',color:'#f4b3ff',description:'获得50个百分点暴击率和50个百分点暴伤，满级技能可以暴击；超过100%的暴击率按1:1转为暴伤，暴伤超过当前上限时储存，突破后释放。附加触发不重复暴击。'},
+ {id:'titan',tier:'prismatic',stats:{attack:.15},name:'歌利亚巨人',tag:'生命 · 防线',color:'#99dfad',description:'攻击提高15%，最大生命提高35%，立即补足增加的生命；吸血每秒恢复上限、护盾及灼烧光环随生命联动提升。'},
+ {id:'blood',tier:'silver',stats:{},name:'鲜血护盾',tag:'吸血 · 转化',color:'#ff9ca9',description:'吸血+3%（仍受15%上限限制）。满血时将50%溢出吸血转为护盾，最多储存20%最大生命，与突破回响共用额度。'},
+ {id:'compound',tier:'gold',stats:{},name:'复利引擎',tag:'数学 · 成长',color:'#77efc5',description:'正向攻击、攻速门的成长收益提高20%；队友门额外增加1人。属性上限仍有效。'},
+ {id:'echo',tier:'prismatic',stats:{},name:'突破回响',tag:'上限 · 护盾',color:'#ffe18f',description:'上限突破的上限增量与即时属性增量提高至1.5倍；同时回复10%最大生命并获得15%最大生命护盾，共享护盾上限20%。'},
+ {id:'cooldown',tier:'silver',stats:{},name:'冷却传动',tag:'攻速 · 满级技能',color:'#84dce2',description:'满级技能冷却缩短25%；正向攻速门再减少1秒剩余冷却。高攻速成长流也能强化专属技能。'},
+ {id:'giant',tier:'prismatic',stats:{},name:'巨人杀手',tag:'精英 · Boss',color:'#eab18a',description:'对精英与Boss的全部伤害提高25%，可与步枪狙击、导弹重弹和轨道枪扫射联动。'},
+ {id:'prismGift',tier:'gold',reward:'prismatic',stats:{},name:'棱彩赐福',tag:'随机 · 棱彩',color:'#f4cd70',description:'立即随机获得1个尚未拥有的棱彩海克斯，赐福本身不占槽位。'},
+ {id:'silverGift',tier:'gold',reward:'silver',stats:{},name:'白银双生',tag:'随机 · 双强化',color:'#f4cd70',description:'立即随机获得2个不同且尚未拥有的白银海克斯，这次仍只计1次选择，不占用额外选择次数。'},
 ];
+/** @type {Record<string,{name:string,color:string,weight:number}>} */
+export const hexTiers={prismatic:{name:'棱彩',color:'#d6a9ff',weight:25},gold:{name:'黄金',color:'#f4cd70',weight:35},silver:{name:'白银',color:'#c2d3e0',weight:40}};
 export const hasHex=(p,id)=>!!p.hex?.owned.includes(id);
 export const hexById=id=>hexCatalog.find(h=>h.id===id);
 export function makeHexPlayer(){return {owned:[],ward:0,wardCap:0,wardRecharge:0,guard:0,reviveDelay:0,reviveCooldown:0,immune:0,rebirth:0,inferno:0,infernoCooldown:0,hits:[],auraTimer:0,ultimates:[]};}
-export function rollHexChoices(s,rng=Math.random,exclude=[]){
- const p=s.players[0];let pool=hexCatalog.filter(h=>!hasHex(p,h.id)&&(h.id!=='ultimate'||(p.weaponLevels?.[p.weapon]||1)>=2));
- const fresh=pool.filter(h=>!exclude.includes(h.id));if(fresh.length>=2)pool=fresh;
- const result=[];while(result.length<2&&pool.length){const index=Math.min(pool.length-1,Math.floor(rng()*pool.length));result.push(pool.splice(index,1)[0].id);}return result;
+const rewardPool=(s,tier)=>hexCatalog.filter(h=>h.tier===tier&&!h.reward&&!hasHex(s.players[0],h.id));
+export function availableHexes(s){const p=s.players[0];if(s.hexMode.picks>=6)return [];return hexCatalog.filter(h=>!hasHex(p,h.id)&&!s.hexMode.used?.includes(h.id)&&(h.id!=='ultimate'||(p.weaponLevels?.[p.weapon]||1)>=2)&&(!h.reward||rewardPool(s,h.reward).length>=(h.reward==='silver'?2:1)));}
+const sample=(pool,count,rng)=>{const list=[...pool],out=[];while(out.length<count&&list.length)out.push(list.splice(Math.min(list.length-1,Math.floor(rng()*list.length)),1)[0]);return out;};
+export function rollHexTier(s,rng=Math.random){const pool=availableHexes(s),tiers=Object.keys(hexTiers).filter(t=>pool.filter(h=>h.tier===t).length>=2),total=tiers.reduce((n,t)=>n+hexTiers[t].weight,0);let roll=Math.min(.999999999999,rng())*total;for(const tier of tiers){roll-=hexTiers[tier].weight;if(roll<0)return tier;}return tiers.at(-1)||null;}
+export function rollHexChoices(s,rng=Math.random,exclude=[],tier=null){
+ tier??=rollHexTier(s,rng);if(!tier)return [];let pool=availableHexes(s).filter(h=>h.tier===tier);if(pool.length<2)return [];
+ const fresh=pool.filter(h=>!exclude.includes(h.id)),chosen=sample(fresh,Math.min(2,fresh.length),rng);chosen.push(...sample(pool.filter(h=>!chosen.includes(h)),2-chosen.length,rng));
+ s.hexMode.tier=tier;return chosen.map(h=>h.id);
 }
-export function initHexMode(s){s.players[0].hex=makeHexPlayer();s.hexMode={offers:[],picks:0,rerolls:2,nextAt:120};s.hexMode.offers=rollHexChoices(s);}
-export function chooseHex(s,id){
- if(!hexById(id)||s.mode!=='hex'||!s.hexMode?.offers.includes(id)||s.hexMode.picks>=6)return false;
- const p=s.players[0],h=p.hex;if(!h||hasHex(p,id))return false;h.owned.push(id);
+export function initHexMode(s){s.players[0].hex=makeHexPlayer();s.hexMode={offers:[],picks:0,rerolls:2,nextAt:120,tier:null,used:[],lastGranted:[],upgradeFrom:null};s.hexMode.offers=rollHexChoices(s);}
+function grantHex(p,id){const h=p.hex;h.owned.push(id);
  if(id==='titan'){const gain=Math.round(p.maxHp*.35);p.maxHp+=gain;p.hp+=gain;}
  if(id==='jewel'){addHexCritDamage(p,.5);addCritChance(p,.5);}
  if(id==='blood')p.lifesteal=Math.min(.15,p.lifesteal+.03);
  if(id==='mind'){h.wardCap=mindCapacity(p);h.ward=h.wardCap;}
  if(id==='ultimate'){p.weaponLevels={...p.weaponLevels,[p.weapon]:3};h.ultimates.push(p.weapon);}
- s.hexMode.picks++;s.hexMode.offers=[];s.hexMode.nextAt=s.hexMode.picks>=6?Infinity:s.hexMode.picks*120;return true;
 }
-export function rerollHex(s,rng=Math.random){if(s.mode!=='hex'||!s.hexMode?.offers.length||s.hexMode.rerolls<=0)return false;s.hexMode.offers=rollHexChoices(s,rng,s.hexMode.offers);s.hexMode.rerolls--;return true;}
+export function chooseHex(s,id,rng=Math.random){
+ const card=hexById(id),mode=s.hexMode,p=s.players[0];
+ if(!card||s.mode!=='hex'||!mode?.offers.includes(id)||mode.picks>=6||hasHex(p,id)||mode.used?.includes(id))return false;
+ const count=card.reward==='silver'?2:1;
+ const granted=card.reward?sample(rewardPool(s,card.reward),count,rng).map(h=>h.id):[id];
+ if(granted.length!==count)return false;
+ for(const reward of granted)grantHex(p,reward);
+ mode.used??=[];mode.used.push(id);mode.lastGranted=granted;mode.picks++;mode.offers=[];mode.upgradeFrom=null;
+ mode.nextAt=mode.picks>=6?Infinity:mode.picks*120;
+ if(card.reward)effect(s,p,'获得：'+granted.map(reward=>hexById(reward).name).join('、'),0xf4cd70);
+ return true;
+}
+export function rerollHex(s,rng=Math.random){
+ const mode=s.hexMode;if(s.mode!=='hex'||!mode?.offers.length||mode.rerolls<=0)return false;
+ const tier=mode.tier||hexById(mode.offers[0]).tier,next={silver:'gold',gold:'prismatic',prismatic:null}[tier],upgrade=rng()<.2;
+ const canUpgrade=next&&availableHexes(s).filter(h=>h.tier===next).length>=2,target=upgrade&&canUpgrade?next:tier;
+ const offers=rollHexChoices(s,rng,mode.offers,target);if(offers.length!==2)return false;
+ mode.upgradeFrom=target!==tier?tier:null;mode.offers=offers;mode.rerolls--;return true;
+}
 export function hexUltimate(p,id=p.weapon){return !!p.hex?.ultimates.includes(id);}
 export const hexAttack=p=>hasHex(p,'titan')?1.15:1;
 export const hexSpeed=()=>1;
@@ -59,7 +82,7 @@ export function hexTick(s,dt,{dps,hit}){
   if(h.ward<=0){h.wardRecharge=Math.max(0,h.wardRecharge-dt);if(h.wardRecharge===0){h.ward=cap;effect(s,p,'护盾重建',0x81d7ff);}}
  }
  if(hasHex(p,'icathia')){h.auraTimer-=dt;if(h.auraTimer<=0){h.auraTimer=.5;for(const e of s.enemies.filter(e=>e.hp>0&&Math.hypot(e.x-p.x,e.y-p.y)<=100).slice(0,12))hit(p,e,dps(p)*.06+p.maxHp*.015);s.effects.push({id:++s.serial,kind:'explosion',x:p.x,y:p.y,radius:100,color:0xc7a0ff,life:.3,maxLife:.3});}}
- if(s.time>=s.hexMode.nextAt&&s.hexMode.picks<6){s.hexMode.offers=rollHexChoices(s);s.hexMode.nextAt=Infinity;}
+ if(s.time>=s.hexMode.nextAt&&s.hexMode.picks<6){s.hexMode.upgradeFrom=null;s.hexMode.offers=rollHexChoices(s);s.hexMode.nextAt=Infinity;}
 }
 export function hexAbsorb(p,damage){
  const h=p.hex;if(!h)return damage;if(h.immune>0)return 0;

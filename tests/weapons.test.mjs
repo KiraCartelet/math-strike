@@ -84,8 +84,8 @@ test('二选一预览不改变角色，升级与切换标签准确',()=>{
  const preview=weaponPickupPreview(p,'rifle');assert.equal(preview.level,2);assert.equal(preview.action,'升一级');assert.deepEqual(p,before);
  equipWeapon(p,'rail');equipWeapon(p,'rail');const switchBack=weaponPickupPreview(p,'rifle');assert.equal(switchBack.level,1);assert.equal(switchBack.action,'切换武器');
 });
-test('轨道枪每次穿透少10个百分点，第三个起维持80%，跨帧命中保持计数',()=>{
- assert.deepEqual([0,1,2,3,4,10].map(railDamageMultiplier),[1,.9,.8,.8,.8,.8]);const s=quiet();s.enemies=Array.from({length:5},(_,i)=>enemy(100+i,170,550-i*25,100));s.bullets=[{x:170,y:575,owner:'solo',weapon:'rail',speed:950,damage:50,pierce:5}];for(let i=0;i<4;i++)step(s,.04);assert.deepEqual(s.enemies.map(e=>e.hp),[50,55,60,60,60]);
+test('轨道枪每次穿透少10个百分点，第五个起维持60%，跨帧命中保持计数',()=>{
+ assert.deepEqual([0,1,2,3,4,10].map(railDamageMultiplier),[1,.9,.8,.7,.6,.6]);const s=quiet();s.enemies=Array.from({length:5},(_,i)=>enemy(100+i,170,550-i*25,100));s.bullets=[{x:170,y:575,owner:'solo',weapon:'rail',speed:950,damage:50,pierce:5}];for(let i=0;i<4;i++)step(s,.04);assert.deepEqual(s.enemies.map(e=>e.hp),[50,55,60,65,70]);
 });
 function master(s,id){const p=s.players[0];p.weapon=id;p.weaponLevels[id]=3;p.masteryCooldown=0;return p;}
 test('满级步枪狙击当前生命最高的可见敌人，冷却内不重复，切枪不重置冷却',()=>{

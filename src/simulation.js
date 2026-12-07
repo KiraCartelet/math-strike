@@ -135,7 +135,7 @@ export function rollWeaponChoice(s,rng=Math.random){
  }));
  return {id:++s.serial,y:150,options,picked:[]};
 }
-export const railDamageMultiplier=hits=>Math.max(.8,1-.1*hits);
+export const railDamageMultiplier=hits=>Math.max(.6,1-.1*hits);
 export function weaponDps(p){const w=weaponFor(p);return Math.min(1e100,p.damage*squadPower(p)*defenseMultiplier(p)*outputMultiplier(p)*p.rate*w.rateBonus*w.power*(p.powerTime>0?1.5:1));}
 function masteryStep(s,p,dt){
  if(p.hp<=0)return;
