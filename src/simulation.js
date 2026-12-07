@@ -252,7 +252,7 @@ export function buffPreview(p,buff){
 export function difficulty(stage,time,playerCount=1,mode='campaign'){
  const progress=clamp((time-6)/34,0,1);
  const n=isEndless(mode)?Math.max(0,time/60):Math.max(0,stage-1);
- // Preserve the first four minutes; use a linear tail instead of endless exponential HP growth.
+ // Preserve early growth; add smooth late pressure after seven minutes.
  const growth=isEndless(mode)?Math.min(1e90,1.7**Math.min(4,n)*(1+.22*Math.max(0,n-4))*(1+.08*Math.max(0,n-2))):1;
  const level=1+.28*n+.025*n*n;
  const team=1+Math.max(0,playerCount-1)*.3;
@@ -271,6 +271,7 @@ export function difficulty(stage,time,playerCount=1,mode='campaign'){
   eliteShoots:isEndless(mode)?time>=120:stage>=3,
   eliteInterval:Math.max(1.4,(3-n*.12)*.94),
  };
+ if(isEndless(mode)){const late=Math.max(0,n-7),hpMultiplier=1+.35*late+.12*late*late;for(const key of ['normalHp','eliteHp','bossHp'])result[key]=Math.round(result[key]*hpMultiplier);result.damageScale*=1+.15*late+.05*late*late;}
  if(mode==='hex'){const hpMultiplier=1+.2*clamp((time-120)/180,0,1);for(const key of ['normalHp','eliteHp','bossHp'])result[key]=Math.round(result[key]*hpMultiplier);result.damageScale*=1.2;}
  return result;
 }

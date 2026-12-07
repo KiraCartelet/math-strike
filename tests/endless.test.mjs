@@ -165,11 +165,11 @@ test('无尽减伤同时增加生命、回复与有限火力，满额不能反�
  for(let i=0;i<10;i++)applyBuff(p,buff);assert.equal(p.shield,.75);assert.equal(p.maxHp,160);assert.ok(Math.abs(defenseMultiplier(p)-1.45)<1e-10);
  const hp=p.maxHp;applyBuff(p,buff);assert.equal(p.maxHp,hp);p.hp=0;const dead=createState(['solo'],1,'endless').players[0];dead.hp=0;applyBuff(dead,buff);assert.equal(dead.hp,0);
 });
-test('10分钟满减伤构筑可承受多次Boss命中，但连续漏精英仍会失败',()=>{
+test('10分钟满减伤仍可承受两次Boss碰撞级伤害，第三次及连续漏精英会失败',()=>{
  const make=()=>{const s=createState(['solo'],1,'endless');s.time=600;s.spawn=s.gate=s.itemTimer=999;const p=s.players[0];p.shot=999;for(let i=0;i<4;i++)applyBuff(p,{kind:'shield',value:20});return s;};
- const s=make(),p=s.players[0],damage=32*difficulty(1,600,1,'endless').damageScale;assert.ok(damage*.25<35);
- for(let i=0;i<3;i++){p.hurtCooldown=0;s.bullets=[{x:p.x,y:p.y,v:0,owner:'enemy',damage}];step(s,.01);}
- assert.ok(p.hp>60);assert.equal(s.status,'playing');
+ const s=make(),p=s.players[0],damage=32*difficulty(1,600,1,'endless').damageScale;assert.ok(damage*.25>50&&damage*.25<60);
+ for(let i=0;i<2;i++){p.hurtCooldown=0;s.bullets=[{x:p.x,y:p.y,v:0,owner:'enemy',damage}];step(s,.01);}
+ assert.ok(p.hp>0);assert.equal(s.status,'playing');p.hurtCooldown=0;s.bullets=[{x:p.x,y:p.y,v:0,owner:'enemy',damage}];step(s,.01);assert.equal(s.status,'lost');
  const leaking=make();leaking.enemies=Array.from({length:10},(_,i)=>({id:100+i,x:400,y:826,hp:100,maxHp:100,r:23,speed:0,boss:false,fire:999}));step(leaking,.01);assert.equal(leaking.status,'lost');
 });
 
@@ -180,7 +180,7 @@ test('240秒前曲线保持，300秒后血量平滑增长并显著缓和，无�
  const five=at(300),six=at(360),ten=at(600);
  assert.ok(five.normalHp>=3500&&five.normalHp<4000);assert.ok(five.bossHp<55000);
  assert.ok(six.normalHp/five.normalHp<1.65);assert.ok(six.bossHp/five.bossHp<1.65);
- assert.ok(ten.bossHp<400000);assert.ok(ten.bossHp>six.bossHp);
+ assert.ok(ten.bossHp>900000&&ten.bossHp<1100000);assert.ok(ten.bossHp>six.bossHp);
  for(let t=241;t<=1200;t++){const a=at(t-1),b=at(t);assert.ok(b.normalHp>=a.normalHp&&b.bossHp>=a.bossHp);assert.ok(b.bossHp/a.bossHp<1.015);}
  for(const t of [299.99,300,300.01])assert.ok(Math.abs(at(t).bossHp-five.bossHp)/five.bossHp<.001);
  assert.ok(difficulty(1,600,2,'endless').bossHp>ten.bossHp);
