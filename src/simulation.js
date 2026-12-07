@@ -39,14 +39,14 @@ export const gateTypes=[
 ];
 const breakthroughTypes=[{symbol:'↑',color:0xffa967,kind:'damageCap'},{symbol:'↑',color:0xffe18f,kind:'rateCap'},{symbol:'↑',color:0xffa1c8,kind:'critDamageCap'}];
 // Convert wire values to the shared 20–100 growth scale.
-const growthDisplay=(kind,value)=>Math.round(20+80*(kind==='damage'?((value-1)*100-15)/50:(value-15)/35));
-const growthLabel=(kind,value)=>`${kind==='damage'?'攻击':'攻速'}成长 +${growthDisplay(kind,value)}`;
+const growthDisplay=(kind,value)=>Math.round(20+80*(kind==='damage'?((value-1)*100-15)/50:kind==='critDamage'?(value-12)/18:(value-15)/35));
+const growthLabel=(kind,value)=>`${kind==='damage'?'攻击':kind==='critDamage'?'暴伤':'攻速'}成长 +${growthDisplay(kind,value)}`;
 const pick=(items,rng)=>items[Math.min(items.length-1,Math.floor(rng()*items.length))];
 export function rollBuff(kind,negative=false,rng=Math.random,mode='campaign'){
  if(negative)throw new Error('Negative buffs have been removed');
  const type=[...gateTypes,...breakthroughTypes].find(t=>t.kind===kind);if(!type)throw new Error('Unknown buff kind');
  if(kind==='critChance'){const value=5+Math.min(10,Math.floor(rng()*11));return {...type,value,negative:false,label:`暴击率 +${value}%`};}
- if(kind==='critDamage'){const value=12+Math.min(18,Math.floor(rng()*19));return {...type,value,negative:false,label:`暴伤成长 +${value}`};}
+ if(kind==='critDamage'){const value=12+Math.min(18,Math.floor(rng()*19));return {...type,value,negative:false,label:growthLabel(kind,value)};}
  if(kind==='critDamageCap')return {...type,value:.5,negative:false,label:'暴伤上限 +50%'};
  if(kind==='damageCap'||kind==='rateCap'){const value=kind==='damageCap'?20:1.5;return {...type,value,negative:false,label:`${kind==='damageCap'?'伤害':'攻速'}上限 +${value}`};}
  if(isEndless(mode)&&['damage','rate'].includes(kind)){
@@ -231,7 +231,7 @@ export function applyBuff(p,buff){
 // Preview the same calculation used on pickup, against this client's own player.
 export function buffPreview(p,buff){
  if(buff.negative)return {label:'负面效果已移除',detail:'属性保持不变'};
- const shownLabel=hasHex(p||{},'echo')&&['damageCap','rateCap','critDamageCap'].includes(buff.kind)?breakthroughLabel(buff.kind,buff.value*2)+' · 回响×2':buff.label;
+ const shownLabel=buff.kind==='critDamage'?growthLabel(buff.kind,buff.value):hasHex(p||{},'echo')&&['damageCap','rateCap','critDamageCap'].includes(buff.kind)?breakthroughLabel(buff.kind,buff.value*2)+' · 回响×2':buff.label;
  if(['critChance','critDamage','critDamageCap'].includes(buff.kind)){const next={...p};applyBuff(next,buff);const stat=buff.kind==='critDamageCap'?'critDamage':buff.kind,delta=next[stat]-p[stat];return {label:shownLabel,detail:delta>0?`实际 +${percent(delta)} · ${percent(p[stat])}→${percent(next[stat])}`:stat==='critChance'?'暴击率已达100%':p.endless?'暴伤已满 · 先突破':'已达暴伤上限'};}
  if(hasHex(p||{},'compound')&&buff.kind==='crew')return {label:`队友 +${buff.value+1}`,detail:'复利引擎 +1人'};
  if(!p?.endless||!['damage','rate','damageCap','rateCap','shield'].includes(buff.kind))return {label:buff.label,detail:''};
