@@ -1,4 +1,4 @@
-import {hasHex,initHexMode,hexUltimate,hexOutput,addCritChance,hexCooldown,hexGate,hexTick,hexAbsorb,hexLethal,hexDamage,hexHeal,hexOnHit} from './hexes.js';
+import {hasHex,initHexMode,hexUltimate,hexOutput,hexEffectiveDamage,hexEffectiveRate,addCritChance,hexCooldown,hexGate,hexTick,hexAbsorb,hexLethal,hexDamage,hexHeal,hexOnHit} from './hexes.js';
 export const isEndless=mode=>mode==='endless'||mode==='hex';
 export const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 export function player(id,index=0){return {id,x:index?310:170,y:665,hp:100,maxHp:100,damage:10,rate:3,crew:1,shield:0,hurtCooldown:0,shot:0,fireInterval:1/3,kills:0,evolution:1,powerTime:0,spreadTime:0,barrierTime:0,barrier:0,lifesteal:0,healBudget:0,endless:false,damageGrowth:0,rateGrowth:0,damageCap:200,rateCap:12,critChance:0,critDamage:1.5,critDamageCap:2.5,critDamageGrowth:0,critFxCooldown:0,weapon:'rifle',weaponLevels:{rifle:1,missile:0,rail:0},masteryCooldown:0,switchTime:0};}
@@ -102,7 +102,7 @@ export function weaponFor(p){
  const detail=w.id==='rail'?`贯穿${pierce}目标`:w.id==='missile'?`爆炸半径${radius}`:wingPairs?`侧翼弹道 +${wingPairs*2}发`:'均衡连射';
  return {...w,name:evolved?({rifle:'终极步枪',missile:'终极导弹',rail:'终极轨道枪'}[w.id]||w.name):w.name,level,radius,pierce,wingPairs,rateBonus:1+.04*up,rate:w.rate*(1+.04*up),power:w.power*(1+.05*up),detail,
   mastery:locked?'回归基本功 · 武器与道具无效':level===3?`${(evolved?{rifle:'双重狙击',missile:'双重处决',rail:'宽域扫列'}:{rifle:'狙击最高生命',missile:'处决最前敌人',rail:'密集纵列扫射'})[w.id]} · ${hexCooldown(p,({rifle:4,missile:8,rail:5})[w.id]||4)}秒`:'满级解锁专属技能',
-  bonus:locked?'回归基本功 · 锁定LV.1':up?`武器攻击 +${up*5}% · 攻速 +${up*4}%`:'重复拾取升至 LV.2'};
+  bonus:locked?'回归基本功 · 锁定LV.1':up?`武器攻击 +${up*5}% · ${hasHex(p,'steady')?'攻速转攻击':'攻速'} +${up*4}%`:'重复拾取升至 LV.2'};
 }
 export function equipWeapon(p,id){
  if(!weaponTypes.some(w=>w.id===id))throw new Error('Unknown weapon');
@@ -117,13 +117,13 @@ export function weaponPickupPreview(p,id){
 }
 export function volleyRows(crew){return clamp(1+Math.ceil(Math.max(0,crew-15)/16),1,6);}
 // Aggregate excessive visual fire into projectile damage while preserving theoretical DPS.
-export function firingRate(p){return Math.min(20,p.rate*weaponFor(p).rate,160/combatColumns(p));}
+export function firingRate(p){if(hasHex(p,'steady'))return 1;return Math.min(20,p.rate*weaponFor(p).rate,160/combatColumns(p));}
 // Merge simultaneous rows before lowering cadence; preserve the same total damage budget.
 export function firingRows(p){return Math.max(1,Math.min(volleyRows(p.crew),Math.floor(160/(combatColumns(p)*firingRate(p))+1e-9)));}
 export const outputMultiplier=p=>hexOutput(p)*(p.switchTime>0?1.2:1);
 export function fireVolley(p){
  const base=volleyColumns(p.crew),count=combatColumns(p),rows=firingRows(p),spread=p.spreadTime>0,powered=p.powerTime>0,w=weaponFor(p);
- const total=Math.min(1e100,p.damage*squadPower(p)*defenseMultiplier(p)*outputMultiplier(p)*(powered?1.5:1)*(p.rate*w.rateBonus/firingRate(p))*w.power);
+ const total=Math.min(1e100,hexEffectiveDamage(p)*squadPower(p)*defenseMultiplier(p)*outputMultiplier(p)*(powered?1.5:1)*(hexEffectiveRate(p)*w.rateBonus/firingRate(p))*w.power);
  return Array.from({length:count*rows},(_,index)=>{
   const row=Math.floor(index/count),j=index%count,side=(count-base)/2,wing=j<side||j>=side+base;
   const distance=j<side?side-j:j-side-base+1,wingPower=distance<=w.wingPairs?.04:.075;
@@ -139,7 +139,7 @@ export function rollWeaponChoice(s,rng=Math.random){
  return {id:++s.serial,y:150,options,picked:[]};
 }
 export const railDamageMultiplier=hits=>Math.max(.6,1-.1*hits);
-export function weaponDps(p){const w=weaponFor(p);return Math.min(1e100,p.damage*squadPower(p)*defenseMultiplier(p)*outputMultiplier(p)*p.rate*w.rateBonus*w.power*(p.powerTime>0?1.5:1));}
+export function weaponDps(p){const w=weaponFor(p);return Math.min(1e100,hexEffectiveDamage(p)*squadPower(p)*defenseMultiplier(p)*outputMultiplier(p)*hexEffectiveRate(p)*w.rateBonus*w.power*(p.powerTime>0?1.5:1));}
 function masteryStep(s,p,dt){
  if(p.hp<=0)return;
  p.masteryCooldown=Math.max(0,(p.masteryCooldown||0)-dt);
@@ -197,7 +197,7 @@ export function applyBuff(p,buff){
  if(buff.negative)return '负面效果已移除';
  const {kind}=buff,factor=hasHex(p,'echo')&&['damageCap','rateCap','critDamageCap'].includes(kind)?1.5:1,value=buff.value*factor;
  const label=factor>1?breakthroughLabel(kind,value)+' · 回响×1.5':buff.label;
- const before=p[kind];
+ const before=p[kind],beforeConverted=hexEffectiveDamage(p);
  if(kind==='critChance'){const oldDamage=p.critDamage,overflow=addCritChance(p,value/100),label=p.critChance===before?'暴击率已达100%':`暴击率 +${percent(p.critChance-before)}`;return overflow>0?`${label} · 溢出转暴伤 +${percent(overflow)}${p.critDamage-oldDamage+1e-8<overflow?'（超出上限部分已储存）':''}`:label;}
  if(kind==='critDamage'){growCritDamage(p,value);return p.critDamage===before?(p.endless?'暴伤成长已储存 · 突破后生效':'暴伤已达当前上限'):`暴击伤害 +${percent(p.critDamage-before)}`;}
  if(kind==='critDamageCap'){const old=p.critDamage;p.critDamageCap=Math.min(1e100,p.critDamageCap+value);p.critDamage=Math.min(p.critDamageCap,p.critDamage+.1*factor);const bank=p.critDamageGrowth;p.critDamageGrowth=0;if(bank>0)growCritDamage(p,bank);return `${label} · 暴伤 +${percent(p.critDamage-old)}`;}
@@ -225,6 +225,7 @@ export function applyBuff(p,buff){
  }
  if(kind==='lifesteal')p.lifesteal=clamp(p.lifesteal+value/100,0,.15);
  p.evolution=Math.min(4,1+Math.floor((p.crew-1)/4)+(p.damage>=22?1:0));
+ if(p.endless&&hasHex(p,'steady')&&['damage','rate','damageCap','rateCap'].includes(kind)){const after=hexEffectiveDamage(p),message=Math.abs(after-beforeConverted)<1e-8?'成长已储存 · 先突破':'转化攻击 +'+gainText(beforeConverted,after);return bonusStat?`${label} · ${message}`:message;}
  if(p.endless&&['damage','rate'].includes(kind))return Math.abs(p[kind]-before)<1e-8?
   '强化已储存 · 突破上限生效':`${kind==='damage'?'伤害':'攻速'} ${p[kind]>before?'+':'−'}${gainText(before,p[kind])}${kind==='rate'?'/秒':''}`;
  if(p.endless&&bonusStat)return `${label} · ${bonusStat==='damage'?'伤害':'攻速'} +${gainText(beforeBonus,p[bonusStat])}${bonusStat==='rate'?'/秒':''}`;
@@ -244,6 +245,7 @@ export function buffPreview(p,buff){
  const kind=buff.kind,stat=kind==='damageCap'?'damage':kind==='rateCap'?'rate':kind;
 
  const fmt=n=>Math.abs(n)>=1e4?n.toExponential(1):n.toFixed(1);
+ if(hasHex(p,'steady')){const before=hexEffectiveDamage(p),after=hexEffectiveDamage(next),label=kind==='damageCap'||kind==='rateCap'?shownLabel:growthLabel(kind,buff.value);return {label,detail:Math.abs(after-before)<1e-8?'转攻 +0 · 已满，先突破':`转攻 +${gainText(before,after)} · ${fmt(before)}→${fmt(after)}`};}
  const delta=next[stat]-p[stat];
  if(kind==='damageCap'||kind==='rateCap')return {label:shownLabel,
   detail:`实际 +${Math.abs(delta)<1e-8?'0':gainText(p[stat],next[stat])}${stat==='rate'?'/秒':''} · ${fmt(p[stat])}→${fmt(next[stat])}`};

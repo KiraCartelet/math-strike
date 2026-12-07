@@ -11,7 +11,8 @@ export const hexCatalog=[
  {id:'compound',tier:'gold',stats:{},name:'复利引擎',tag:'数学 · 成长',color:'#77efc5',description:'正向攻击、攻速门的成长收益提高20%；队友门额外增加1人。属性上限仍有效。'},
  {id:'echo',tier:'prismatic',stats:{},name:'突破回响',tag:'上限 · 护盾',color:'#ffe18f',description:'上限突破的上限增量与即时属性增量提高至1.5倍；同时回复10%最大生命并获得15%最大生命护盾，共享护盾上限20%。'},
  {id:'cooldown',tier:'silver',stats:{},name:'冷却传动',tag:'攻速 · 满级技能',color:'#84dce2',description:'满级技能冷却缩短25%；正向攻速门再减少1秒剩余冷却。高攻速成长流也能强化专属技能。'},
- {id:'giant',tier:'prismatic',stats:{},name:'巨人杀手',tag:'精英 · Boss',color:'#eab18a',description:'对精英与Boss的全部伤害提高25%，可与步枪狙击、导弹重弹和轨道枪扫射联动。'},
+ {id:'giant',tier:'prismatic',stats:{},name:'巨人杀手',tag:'精英 · Boss',color:'#eab18a',description:'对精英与Boss的全部伤害提高20%，可与步枪狙击、导弹重弹和轨道枪扫射联动。'},
+ {id:'steady',tier:'gold',stats:{},name:'一板一眼',tag:'攻速 · 转换',color:'#f4cd70',description:'实际射击频率固定为每秒1次，将全部攻速持续转为攻击，按原理论输出的110%换算；后续攻速成长和武器攻速加成同样转为伤害。成长上限、储存和突破仍有效。'},
  {id:'basics',tier:'prismatic',stats:{},name:'回归基本功',tag:'步枪 · 伤害',color:'#d6a9ff',description:'将武器重置并锁定为一级步枪，武器升级与切换、所有道具失效，清除当前道具增益和武器进化；伤害提高25%。数学词条仍正常生效。'},
  {id:'prismGift',tier:'gold',reward:'prismatic',stats:{},name:'质变:棱彩',tag:'随机 · 棱彩',color:'#f4cd70',description:'立即随机获得1个尚未拥有的棱彩海克斯，只计1次选择，不额外保留质变卡。'},
  {id:'goldGift',tier:'silver',reward:'gold',stats:{},name:'质变:黄金',tag:'随机 · 黄金',color:'#c2d3e0',description:'立即随机获得1个尚未拥有且符合条件的黄金海克斯，只计1次选择，不额外保留质变卡。'},
@@ -37,6 +38,7 @@ function grantHex(p,id){const h=p.hex;h.owned.push(id);
  if(id==='jewel'){addHexCritDamage(p,.5);addCritChance(p,.5);}
  if(id==='blood')p.lifesteal=Math.min(.15,p.lifesteal+.03);
  if(id==='mind'){h.wardCap=mindCapacity(p);h.ward=h.wardCap;}
+ if(id==='steady')p.shot=0;
  if(id==='basics'){p.weapon='rifle';p.weaponLevels={rifle:1,missile:0,rail:0};h.ultimates=[];p.masteryCooldown=0;p.switchTime=0;p.powerTime=p.spreadTime=p.barrierTime=p.barrier=0;p.shot=0;}
  if(id==='ultimate'&&!hasHex(p,'basics')){p.weaponLevels={...p.weaponLevels,[p.weapon]:3};h.ultimates.push(p.weapon);}
 }
@@ -62,13 +64,15 @@ export function rerollHex(s,rng=Math.random){
 export function hexUltimate(p,id=p.weapon){return !hasHex(p,'basics')&&!!p.hex?.ultimates.includes(id);}
 export const hexAttack=p=>hasHex(p,'titan')?1.15:1;
 export const hexSpeed=()=>1;
+export const hexEffectiveDamage=p=>hasHex(p,'steady')?Math.min(1e100,p.damage*p.rate*1.1):p.damage;
+export const hexEffectiveRate=p=>hasHex(p,'steady')?1:p.rate;
 export const hexOutput=p=>hexAttack(p)*(hasHex(p,'basics')?1.25:1)*(p.hex?.rebirth>0?1.25:1);
 // Flat perk/conversion rewards respect the current cap and bank overflow as growth points.
 export function addHexCritDamage(p,gain){const actual=Math.min(gain,Math.max(0,p.critDamageCap-p.critDamage));p.critDamage+=actual;if(p.endless)p.critDamageGrowth=Math.min(1e100,p.critDamageGrowth+Math.max(0,gain-actual)*100);}
 export function addCritChance(p,gain){const total=Math.max(0,(p.critChance||0)+gain),overflow=Math.max(0,total-1);p.critChance=Math.min(1,total);if(overflow>0&&hasHex(p,'jewel'))addHexCritDamage(p,overflow);return hasHex(p,'jewel')?overflow:0;}
 export function hexStatText(h){const s=h.stats;return [s.attack?'攻击 +'+Math.round(s.attack*100)+'%':'',s.speed?'攻速 +'+Math.round(s.speed*100)+'%':'',s.critChance?'暴率 +'+Math.round(s.critChance*100)+'%':'',s.critDamage?'暴伤 +'+Math.round(s.critDamage*100)+'%':''].filter(Boolean).join(' · ');}
 export const hexCooldown=(p,base)=>base*(hasHex(p,'cooldown')?.75:1);
-const mindCapacity=p=>Math.min(p.maxHp*.4,10+p.damage*hexAttack(p)*.25+p.rate*.8);
+const mindCapacity=p=>Math.min(p.maxHp*.4,10+hexEffectiveDamage(p)*hexAttack(p)*.25+hexEffectiveRate(p)*.8);
 const effect=(s,p,text,color=0xd4a0ff)=>s.effects.push({id:++s.serial,x:p.x,y:p.y-75,text,color,life:1.2});
 export function hexGate(p,buff){
  if(!p.hex||buff.negative)return;
@@ -94,7 +98,7 @@ export function hexAbsorb(p,damage){
 }
 export function hexLethal(p){const h=p.hex;if(h&&p.hp<=0&&hasHex(p,'faith')&&h.reviveCooldown<=0&&h.reviveDelay<=0){h.reviveCooldown=120;h.reviveDelay=4;}}
 export function hexDamage(s,p,e,b,damage){
- if(hasHex(p,'giant')&&(e.boss||e.r>20))damage*=1.25;
+ if(hasHex(p,'giant')&&(e.boss||e.r>20))damage*=1.2;
  const guaranteed=p.hex?.inferno>0&&e.hp/e.maxHp<=.3,chance=Math.max(0,Math.min(1,p.critChance||0));
  const allowed=!b.proc&&(!b.skill||hasHex(p,'jewel')||guaranteed);
  if(allowed&&(guaranteed||(chance>=1||(chance>0&&Math.random()<chance)))){damage*=Math.max(1,p.critDamage||1.5);if((p.critFxCooldown||0)<=0){s.effects.push({id:++s.serial,x:e.x,y:e.y-30,text:'暴击',color:0xffe18f,life:.6});p.critFxCooldown=.25;}}
