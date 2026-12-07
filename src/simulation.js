@@ -1,23 +1,25 @@
 import {hasHex,initHexMode,hexUltimate,hexOutput,hexCooldown,hexGate,hexTick,hexAbsorb,hexLethal,hexDamage,hexHeal,hexOnHit} from './hexes.js';
 export const isEndless=mode=>mode==='endless'||mode==='hex';
 export const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
-export function player(id,index=0){return {id,x:index?310:170,y:665,hp:100,maxHp:100,damage:10,rate:3,crew:1,shield:0,hurtCooldown:0,shot:0,fireInterval:1/3,kills:0,evolution:1,powerTime:0,spreadTime:0,barrierTime:0,barrier:0,lifesteal:0,healBudget:0,endless:false,damageGrowth:0,rateGrowth:0,damageCap:200,rateCap:12,weapon:'rifle',weaponLevels:{rifle:1,missile:0,rail:0},masteryCooldown:0,switchTime:0};}
+export function player(id,index=0){return {id,x:index?310:170,y:665,hp:100,maxHp:100,damage:10,rate:3,crew:1,shield:0,hurtCooldown:0,shot:0,fireInterval:1/3,kills:0,evolution:1,powerTime:0,spreadTime:0,barrierTime:0,barrier:0,lifesteal:0,healBudget:0,endless:false,damageGrowth:0,rateGrowth:0,damageCap:200,rateCap:12,critChance:0,critDamage:1.5,critDamageCap:2.5,critDamageGrowth:0,critFxCooldown:0,weapon:'rifle',weaponLevels:{rifle:1,missile:0,rail:0},masteryCooldown:0,switchTime:0};}
 export function createState(ids=['solo'],stage=1,mode='campaign'){if(mode==='hex'&&ids.length!==1)throw new Error('海克斯无尽暂仅支持单人');const s={mode,nextBoss:isEndless(mode)?60:40,bossKills:0,stage,time:0,status:'playing',players:ids.map((id,i)=>({...player(id,i),endless:isEndless(mode),damageCap:isEndless(mode)?40:200,rateCap:isEndless(mode)?6:12})),enemies:[],bullets:[],gates:[],effects:[],score:0,spawn:0,gate:1,serial:0,gateCount:0,items:[],itemTimer:7,lastItemKind:null,bossSpawned:false,weaponTimer:60,weaponChoices:[]};if(mode==='hex')initHexMode(s);return s;}
 // 继承额外成长的30%；人数向上取整保留骨干，小队总开局输出最多为初始值5.5倍。
 export function carryStats(p){
  const crew=1+Math.min(4,Math.ceil(Math.max(0,p.crew-1)*.3));
  const damageBonus=Math.min(40,Math.max(0,p.damage-10)*.3);
  const rateBonus=Math.min(3,Math.max(0,p.rate-3)*.3);
+ const chanceBonus=Math.min(.3,Math.max(0,p.critChance||0)*.3),critBonus=Math.min(.3,Math.max(0,(p.critDamage||1.5)-1.5)*.3);
+ const power=t=>(1+damageBonus*t/10)*(1+rateBonus*t/3)*(1+chanceBonus*t*(.5+critBonus*t));
  const budget=5.5/crew;
  let lo=0,hi=1;
- if((1+damageBonus/10)*(1+rateBonus/3)<=budget)lo=1;
+ if(power(1)<=budget)lo=1;
  else for(let i=0;i<32;i++){
   const t=(lo+hi)/2;
-  if((1+damageBonus*t/10)*(1+rateBonus*t/3)<=budget)lo=t;else hi=t;
+  if(power(t)<=budget)lo=t;else hi=t;
  }
  return {crew,damage:Math.floor((10+damageBonus*lo)*1000+1e-8)/1000,
   rate:Math.floor((3+rateBonus*lo)*1000+1e-8)/1000,
-  shield:Math.min(.15,Math.max(0,p.shield)*.3)};
+  shield:Math.min(.15,Math.max(0,p.shield)*.3),critChance:Math.floor(chanceBonus*lo*1e6)/1e6,critDamage:1.5+Math.floor(critBonus*lo*1e6)/1e6};
 }
 export function advanceState(previous){
  const won=previous.status==='won';
@@ -32,8 +34,10 @@ export const gateTypes=[
  {symbol:'−',color:0x69c7ff,kind:'shield'},
  {symbol:'÷',color:0xffcc71,kind:'rate'},
  {symbol:'♥',color:0xff86ac,kind:'lifesteal'},
+ {symbol:'暴',color:0xffdc80,kind:'critChance'},
+ {symbol:'!',color:0xffa1c8,kind:'critDamage'},
 ];
-const breakthroughTypes=[{symbol:'↑',color:0xffa967,kind:'damageCap'},{symbol:'↑',color:0xffe18f,kind:'rateCap'}];
+const breakthroughTypes=[{symbol:'↑',color:0xffa967,kind:'damageCap'},{symbol:'↑',color:0xffe18f,kind:'rateCap'},{symbol:'↑',color:0xffa1c8,kind:'critDamageCap'}];
 // Convert wire values to the shared 20–100 growth scale.
 const growthDisplay=(kind,value)=>Math.round(20+80*(kind==='damage'?((value-1)*100-15)/50:(value-15)/35));
 const growthLabel=(kind,value)=>`${kind==='damage'?'攻击':'攻速'}成长 +${growthDisplay(kind,value)}`;
@@ -41,6 +45,9 @@ const pick=(items,rng)=>items[Math.min(items.length-1,Math.floor(rng()*items.len
 export function rollBuff(kind,negative=false,rng=Math.random,mode='campaign'){
  if(negative)throw new Error('Negative buffs have been removed');
  const type=[...gateTypes,...breakthroughTypes].find(t=>t.kind===kind);if(!type)throw new Error('Unknown buff kind');
+ if(kind==='critChance'){const value=5+Math.min(10,Math.floor(rng()*11));return {...type,value,negative:false,label:`暴击率 +${value}%`};}
+ if(kind==='critDamage'){const value=10+Math.min(15,Math.floor(rng()*16));return {...type,value,negative:false,label:`暴伤成长 +${value}`};}
+ if(kind==='critDamageCap')return {...type,value:.5,negative:false,label:'暴伤上限 +50%'};
  if(kind==='damageCap'||kind==='rateCap'){const value=kind==='damageCap'?20:1.5;return {...type,value,negative:false,label:`${kind==='damageCap'?'伤害':'攻速'}上限 +${value}`};}
  if(isEndless(mode)&&['damage','rate'].includes(kind)){
   const grade=20+Math.min(80,Math.floor(rng()*81)),value=kind==='damage'?1+(15+(grade-20)*50/80)/100:15+(grade-20)*35/80;
@@ -54,12 +61,13 @@ export function rollGate(s,rng=Math.random){
  const first=s.gateCount===0;
  const breakthrough=isEndless(s.mode)&&s.time>=30&&(s.gateCount+1)%5===0;
  let kinds;
- if(breakthrough)kinds=rng()<.5?['damageCap','rateCap']:['rateCap','damageCap'];
+ if(breakthrough){const critical=s.players.some(p=>((p.critChance||0)>0||hasHex(p,'inferno'))&&((p.critDamage||1.5)>=(p.critDamageCap||2.5)-.2||(p.critDamageGrowth||0)>0));const pool=breakthroughTypes.filter(t=>t.kind!=='critDamageCap'||critical);const a=pick(pool,rng).kind;kinds=[a,pick(pool.filter(t=>t.kind!==a),rng).kind];}
  else if(first){kinds=rng()<.5?['crew','damage']:['damage','crew'];}
  else{
-  const a=pick(gateTypes,rng).kind;
-  let b=pick(gateTypes.filter(t=>t.kind!==a),rng).kind;
-  if(['shield','rate','lifesteal'].includes(a)&&['shield','rate','lifesteal'].includes(b))b=pick(['crew','damage'],rng);
+  const available=gateTypes.filter(t=>t.kind!=='critChance'||s.players.some(p=>(p.critChance||0)<1));
+  const a=pick(available,rng).kind;
+  let b=pick(available.filter(t=>t.kind!==a),rng).kind;
+  if(['shield','rate','lifesteal','critDamage'].includes(a)&&['shield','rate','lifesteal','critDamage'].includes(b))b=pick(['crew','damage'],rng);
   kinds=[a,b];
  }
  s.gateCount++;
@@ -134,7 +142,7 @@ function masteryStep(s,p,dt){
  p.masteryCooldown=Math.max(0,(p.masteryCooldown||0)-dt);
  if(weaponLevel(p)<3||p.masteryCooldown>0)return;
  const enemies=s.enemies.filter(e=>e.hp>0&&e.y>=0&&e.y<825);if(!enemies.length)return;
- const damage=weaponDps(p),b={owner:p.id};
+ const damage=weaponDps(p),b={owner:p.id,skill:true};
  if(p.weapon==='rifle'){
   const target=enemies.reduce((a,e)=>e.hp>a.hp?e:a);
   dealHit(s,target,b,damage*1.8);p.masteryCooldown=hexCooldown(p,4);
@@ -143,7 +151,7 @@ function masteryStep(s,p,dt){
   fx(s,target.x,target.y-35,'精准狙击',0x50edbc);
  }else if(p.weapon==='missile'){
   const targets=[...enemies].sort((a,b)=>b.y-a.y).slice(0,hexUltimate(p)?2:1);
-  for(const target of targets){s.bullets.push({x:p.x,y:p.y-25,owner:p.id,weapon:'missile',speed:1200,damage:damage*4,radius:weaponFor(p).radius,targetId:target.id,finisher:true});fx(s,target.x,target.y-35,target.boss?'重弹锁定':'处决锁定',0xffb36b);}
+  for(const target of targets){s.bullets.push({x:p.x,y:p.y-25,owner:p.id,weapon:'missile',speed:1200,damage:damage*4,radius:weaponFor(p).radius,targetId:target.id,finisher:true,skill:true});fx(s,target.x,target.y-35,target.boss?'重弹锁定':'处决锁定',0xffb36b);}
   p.masteryCooldown=hexCooldown(p,8);
  }else{
   const width=hexUltimate(p)?28:12;const count=x=>enemies.filter(e=>Math.abs(e.x-x)<=e.r+width).length;
@@ -174,10 +182,20 @@ function growStat(p,stat,points){
  const consumed=amount>0?points*actual/amount:0;
  p[bank]=Math.min(1e100,p[bank]+Math.max(0,points-consumed));
 }
+const percent=n=>Math.abs(n*100)>=1e6?(n*100).toExponential(1)+'%':Number((n*100).toFixed(1))+'%';
+function growCritDamage(p,points){
+ const span=Math.max(.01,p.critDamageCap-1.5),ratio=clamp((p.critDamage-1.5)/span,0,1);
+ const amount=points/100*(1-ratio)**.75,actual=Math.max(0,Math.min(p.critDamageCap-p.critDamage,amount));
+ p.critDamage+=actual;
+ if(p.endless)p.critDamageGrowth=Math.min(1e100,p.critDamageGrowth+(amount>0?points*(1-actual/amount):points));
+}
 export function applyBuff(p,buff){
  if(buff.negative)return '负面效果已移除';
  const {kind,value}=buff;
  const before=p[kind];
+ if(kind==='critChance'){p.critChance=clamp(p.critChance+value/100,0,1);return p.critChance===before?'暴击率已达100%':`暴击率 +${percent(p.critChance-before)}`;}
+ if(kind==='critDamage'){growCritDamage(p,value);return p.critDamage===before?(p.endless?'暴伤成长已储存 · 突破后生效':'暴伤已达当前上限'):`暴击伤害 +${percent(p.critDamage-before)}`;}
+ if(kind==='critDamageCap'){const old=p.critDamage;p.critDamageCap=Math.min(1e100,p.critDamageCap+value);p.critDamage=Math.min(p.critDamageCap,p.critDamage+.1);const bank=p.critDamageGrowth;p.critDamageGrowth=0;if(bank>0)growCritDamage(p,bank);return `${buff.label} · 暴伤 +${percent(p.critDamage-old)}`;}
  const bonusStat=kind==='damageCap'?'damage':kind==='rateCap'?'rate':null;
  const beforeBonus=bonusStat?p[bonusStat]:0;
  let healthGain=0;
@@ -211,6 +229,7 @@ export function applyBuff(p,buff){
 // Preview the same calculation used on pickup, against this client's own player.
 export function buffPreview(p,buff){
  if(buff.negative)return {label:'负面效果已移除',detail:'属性保持不变'};
+ if(['critChance','critDamage','critDamageCap'].includes(buff.kind)){const next={...p};applyBuff(next,buff);const stat=buff.kind==='critDamageCap'?'critDamage':buff.kind,delta=next[stat]-p[stat];return {label:buff.label,detail:delta>0?`实际 +${percent(delta)} · ${percent(p[stat])}→${percent(next[stat])}`:stat==='critChance'?'暴击率已达100%':p.endless?'暴伤已满 · 先突破':'已达暴伤上限'};}
  if(hasHex(p||{},'compound')&&buff.kind==='crew')return {label:`队友 +${buff.value+1}`,detail:'复利引擎 +1人'};
  if(!p?.endless||!['damage','rate','damageCap','rateCap','shield'].includes(buff.kind))return {label:buff.label,detail:''};
  const next={...p};applyBuff(next,buff);
@@ -265,7 +284,7 @@ function hurt(p,damage){
 function fx(s,x,y,text,color=0x50edbc){s.effects.push({id:++s.serial,x,y,text,color,life:1.2});}
 export function step(s,dt,inputs={}){
  if(s.status!=='playing'||s.hexMode?.offers.length)return;s.time+=dt;hexTick(s,dt,{dps:weaponDps,hit:(p,e,n)=>dealHit(s,e,{owner:p.id,proc:true},n)});if(s.hexMode?.offers.length)return;s.effects.forEach(e=>e.life-=dt);s.effects=s.effects.filter(e=>e.life>0);
- for(const p of s.players){p.switchTime=Math.max(0,(p.switchTime||0)-dt);p.healBudget=Math.min(p.maxHp*.08,(p.healBudget||0)+p.maxHp*.08*dt);p.hurtCooldown=Math.max(0,(p.hurtCooldown||0)-dt);p.powerTime=Math.max(0,p.powerTime-dt);p.spreadTime=Math.max(0,p.spreadTime-dt);p.barrierTime=Math.max(0,p.barrierTime-dt);if(p.barrierTime===0)p.barrier=0;if(p.hp<=0)continue;const i=inputs[p.id]||{};p.x=clamp(Number.isFinite(i.x)?i.x:p.x,53+(combatColumns(p)-1)*9,427-(combatColumns(p)-1)*9);p.y=clamp(Number.isFinite(i.y)?i.y:p.y,450,735-Math.ceil((Math.min(15,p.crew)-1)/5)*25);const interval=1/firingRate(p);if(p.fireInterval>0&&interval!==p.fireInterval)p.shot=Math.max(0,p.shot)*interval/p.fireInterval;p.fireInterval=interval;p.shot-=dt;if(p.shot<=0){p.shot+=interval;s.bullets.push(...fireVolley(p));}}
+ for(const p of s.players){p.critFxCooldown=Math.max(0,(p.critFxCooldown||0)-dt);p.switchTime=Math.max(0,(p.switchTime||0)-dt);p.healBudget=Math.min(p.maxHp*.08,(p.healBudget||0)+p.maxHp*.08*dt);p.hurtCooldown=Math.max(0,(p.hurtCooldown||0)-dt);p.powerTime=Math.max(0,p.powerTime-dt);p.spreadTime=Math.max(0,p.spreadTime-dt);p.barrierTime=Math.max(0,p.barrierTime-dt);if(p.barrierTime===0)p.barrier=0;if(p.hp<=0)continue;const i=inputs[p.id]||{};p.x=clamp(Number.isFinite(i.x)?i.x:p.x,53+(combatColumns(p)-1)*9,427-(combatColumns(p)-1)*9);p.y=clamp(Number.isFinite(i.y)?i.y:p.y,450,735-Math.ceil((Math.min(15,p.crew)-1)/5)*25);const interval=1/firingRate(p);if(p.fireInterval>0&&interval!==p.fireInterval)p.shot=Math.max(0,p.shot)*interval/p.fireInterval;p.fireInterval=interval;p.shot-=dt;if(p.shot<=0){p.shot+=interval;s.bullets.push(...fireVolley(p));}}
  const d=difficulty(s.stage,s.time,s.players.length,s.mode);
  s.spawn-=dt;
  if(s.spawn<=0&&(isEndless(s.mode)||!s.bossSpawned)){

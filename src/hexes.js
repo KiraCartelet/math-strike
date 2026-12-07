@@ -5,17 +5,17 @@ export const hexCatalog=[
  {id:'mind',name:'超强大脑',tag:'攻击 · 护盾',color:'#81d7ff',description:'获得随基础攻击和攻速成长的护盾，上限为最大生命40%；破盾后12秒重建，与补给护盾独立。'},
  {id:'icathia',name:'艾卡西亚的陷落',tag:'生命 · 灼烧',color:'#c7a0ff',description:'每0.5秒灼烧自身100范围内最多12个敌人。伤害随武器输出和最大生命成长，适合护盾、减伤构筑。'},
  {id:'ultimate',name:'终极蜕变',tag:'武器 · 棱彩',color:'#f8d987',description:'当前武器立即满级并进化：步枪狙击追加半伤第二枪；导弹处决锁定2个目标、范围+25%；轨道枪穿透+2、扫射变宽。切枪后进化保留。'},
- {id:'jewel',name:'珠光护手',tag:'暴击 · 技能',color:'#f4b3ff',description:'常规攻击与满级技能有20%概率造成150%伤害；不对二次触发伤害重复暴击。'},
+ {id:'jewel',name:'珠光护手',tag:'暴击 · 技能',color:'#f4b3ff',description:'暴击率增加20个百分点（最高100%），满级技能也能暴击；暴伤使用你的暴击伤害属性，附加触发不重复暴击。'},
  {id:'titan',name:'歌利亚巨人',tag:'生命 · 防线',color:'#99dfad',description:'最大生命提高35%，立即补足增加的生命；吸血每秒恢复上限、护盾及灼烧光环随生命联动提升。'},
  {id:'blood',name:'鲜血护盾',tag:'吸血 · 转化',color:'#ff9ca9',description:'吸血+3%（仍受15%上限限制）。满血时将50%溢出吸血转为护盾，最多储存20%最大生命，与突破回响共用额度。'},
  {id:'compound',name:'复利引擎',tag:'数学 · 成长',color:'#77efc5',description:'正向攻击、攻速门的成长收益提高20%；队友门额外增加1人。属性上限仍有效。'},
- {id:'echo',name:'突破回响',tag:'上限 · 护盾',color:'#ffe18f',description:'每次通过伤害或攻速上限突破门，回复10%最大生命，并获得15%最大生命护盾；共享护盾上限20%。'},
+ {id:'echo',name:'突破回响',tag:'上限 · 护盾',color:'#ffe18f',description:'每次通过伤害、攻速或暴伤上限突破门，回复10%最大生命，并获得15%最大生命护盾；共享护盾上限20%。'},
  {id:'cooldown',name:'冷却传动',tag:'攻速 · 满级技能',color:'#84dce2',description:'满级技能冷却缩短25%；正向攻速门再减少1秒剩余冷却。高攻速成长流也能强化专属技能。'},
  {id:'giant',name:'巨人杀手',tag:'精英 · Boss',color:'#eab18a',description:'对精英与Boss的全部伤害提高25%，可与步枪狙击、导弹重弹和轨道枪扫射联动。'},
 ];
 export const hasHex=(p,id)=>!!p.hex?.owned.includes(id);
 export const hexById=id=>hexCatalog.find(h=>h.id===id);
-export function makeHexPlayer(){return {owned:[],ward:0,wardCap:0,wardRecharge:0,guard:0,reviveDelay:0,reviveUsed:false,immune:0,rebirth:0,inferno:0,infernoCooldown:0,critFx:0,hits:[],auraTimer:0,ultimates:[]};}
+export function makeHexPlayer(){return {owned:[],ward:0,wardCap:0,wardRecharge:0,guard:0,reviveDelay:0,reviveUsed:false,immune:0,rebirth:0,inferno:0,infernoCooldown:0,hits:[],auraTimer:0,ultimates:[]};}
 export function rollHexChoices(s,rng=Math.random,exclude=[]){
  const p=s.players[0];let pool=hexCatalog.filter(h=>!hasHex(p,h.id)&&(h.id!=='ultimate'||(p.weaponLevels?.[p.weapon]||1)>=2));
  const fresh=pool.filter(h=>!exclude.includes(h.id));if(fresh.length>=2)pool=fresh;
@@ -26,6 +26,7 @@ export function chooseHex(s,id){
  if(!hexById(id)||s.mode!=='hex'||!s.hexMode?.offers.includes(id)||s.hexMode.picks>=6)return false;
  const p=s.players[0],h=p.hex;if(!h||hasHex(p,id))return false;h.owned.push(id);
  if(id==='titan'){const gain=Math.round(p.maxHp*.35);p.maxHp+=gain;p.hp+=gain;}
+ if(id==='jewel')p.critChance=Math.min(1,(p.critChance||0)+.2);
  if(id==='blood')p.lifesteal=Math.min(.15,p.lifesteal+.03);
  if(id==='mind'){h.wardCap=mindCapacity(p);h.ward=h.wardCap;}
  if(id==='ultimate'){p.weaponLevels={...p.weaponLevels,[p.weapon]:3};h.ultimates.push(p.weapon);}
@@ -40,11 +41,11 @@ const effect=(s,p,text,color=0xd4a0ff)=>s.effects.push({id:++s.serial,x:p.x,y:p.
 export function hexGate(p,buff){
  if(!p.hex||buff.negative)return;
  if(hasHex(p,'cooldown')&&buff.kind==='rate'&&!buff.negative)p.masteryCooldown=Math.max(0,p.masteryCooldown-1);
- if(hasHex(p,'echo')&&['damageCap','rateCap'].includes(buff.kind)){p.hp=Math.min(p.maxHp,p.hp+p.maxHp*.1);p.hex.guard=Math.min(p.maxHp*.2,p.hex.guard+p.maxHp*.15);}
+ if(hasHex(p,'echo')&&['damageCap','rateCap','critDamageCap'].includes(buff.kind)){p.hp=Math.min(p.maxHp,p.hp+p.maxHp*.1);p.hex.guard=Math.min(p.maxHp*.2,p.hex.guard+p.maxHp*.15);}
 }
 export function hexTick(s,dt,{dps,hit}){
  if(s.mode!=='hex')return;const p=s.players[0],h=p.hex;
- for(const key of ['immune','rebirth','inferno','infernoCooldown','critFx'])h[key]=Math.max(0,h[key]-dt);
+ for(const key of ['immune','rebirth','inferno','infernoCooldown'])h[key]=Math.max(0,h[key]-dt);
  if(h.reviveDelay>0){h.reviveDelay=Math.max(0,h.reviveDelay-dt);if(h.reviveDelay===0){p.hp=p.maxHp*.5;h.immune=2;h.rebirth=4;p.hurtCooldown=2;effect(s,p,'濒死复苏',0xff9dbb);}}
  if(p.hp<=0)return;
  if(hasHex(p,'mind')){
@@ -61,9 +62,10 @@ export function hexAbsorb(p,damage){
 }
 export function hexLethal(p){const h=p.hex;if(h&&p.hp<=0&&hasHex(p,'faith')&&!h.reviveUsed){h.reviveUsed=true;h.reviveDelay=4;}}
 export function hexDamage(s,p,e,b,damage){
- if(!p.hex)return damage;
  if(hasHex(p,'giant')&&(e.boss||e.r>20))damage*=1.25;
- if(!b.proc&&((p.hex.inferno>0&&e.hp/e.maxHp<=.3)||(hasHex(p,'jewel')&&Math.random()<.2))){damage*=1.5;if(p.hex.critFx<=0){s.effects.push({id:++s.serial,x:e.x,y:e.y-30,text:'暴击',color:0xffe18f,life:.6});p.hex.critFx=.25;}}
+ const guaranteed=p.hex?.inferno>0&&e.hp/e.maxHp<=.3,chance=Math.max(0,Math.min(1,p.critChance||0));
+ const allowed=!b.proc&&(!b.skill||hasHex(p,'jewel')||guaranteed);
+ if(allowed&&(guaranteed||(chance>=1||(chance>0&&Math.random()<chance)))){damage*=Math.max(1,p.critDamage||1.5);if((p.critFxCooldown||0)<=0){s.effects.push({id:++s.serial,x:e.x,y:e.y-30,text:'暴击',color:0xffe18f,life:.6});p.critFxCooldown=.25;}}
  return damage;
 }
 export function hexHeal(p,dealt){

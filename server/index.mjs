@@ -20,7 +20,7 @@ let tick=0;
 setInterval(()=>{tick++;for(const r of rooms.values())if(r.state){step(r.state,1/30,r.inputs);if(tick%2===0){
  // 15Hz snapshots, rounded coordinates, omit simulation-only projectile fields.
  const packet=JSON.stringify({type:'state',state:{...r.state,bullets:r.state.bullets.map(({x,y,v,vx,owner,powered,spread,weapon,speed,finisher})=>({x,y,v,vx,owner,powered,spread,weapon,speed,finisher}))}},(key,value)=>
-  ['shot','fireInterval','healBudget','spawn','gate','itemTimer','lastItemKind','fire'].includes(key)?undefined:
+  ['shot','fireInterval','critFxCooldown','healBudget','spawn','gate','itemTimer','lastItemKind','fire'].includes(key)?undefined:
   typeof value==='number'&&Number.isFinite(value)?Math.round(value*1000)/1000:value);
  for(const c of r.clients)if(c.ws.readyState===1&&c.ws.bufferedAmount<65536)c.ws.send(packet);
 }}},1000/30);

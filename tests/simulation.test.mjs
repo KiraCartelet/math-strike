@@ -24,7 +24,7 @@ test('随机正收益数值有变化且在规定范围内',()=>{
 test('所有模式在任意时间与种子下只生成正向数学门',()=>{
  for(const mode of ['campaign','endless','hex'])for(const time of [1,7,13,19,25,31,37,60,120,600])for(const r of [0,.1,.21,.5,.99]){
   const s=createState(['solo'],1,mode);s.gateCount=3;s.time=time;const g=rollGate(s,()=>r);assert.equal(g.negative,false);assert.equal(g.left.negative,false);assert.equal(g.right.negative,false);assert.notEqual(g.left.kind,g.right.kind);
-  for(const buff of [g.left,g.right]){const p=s.players[0],before=structuredClone(p);applyBuff(p,buff);for(const key of ['damage','rate','crew','shield','lifesteal','damageCap','rateCap'])assert.ok(p[key]>=before[key]);}
+  for(const buff of [g.left,g.right]){const p=s.players[0],before=structuredClone(p);applyBuff(p,buff);for(const key of ['damage','rate','crew','shield','lifesteal','damageCap','rateCap','critChance','critDamage','critDamageCap'])assert.ok(p[key]>=before[key]);}
  }
 });
 test('旧版负面数据不再扣属性，也不能继续生成负面选项',()=>{
