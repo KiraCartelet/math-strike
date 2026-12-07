@@ -61,7 +61,7 @@ export function rollGate(s,rng=Math.random){
  const first=s.gateCount===0;
  const breakthrough=isEndless(s.mode)&&s.time>=30&&(s.gateCount+1)%5===0;
  let kinds;
- if(breakthrough){const critical=s.players.some(p=>((p.critChance||0)>0||hasHex(p,'inferno'))&&((p.critDamage||1.5)>=(p.critDamageCap||2.5)-.2||(p.critDamageGrowth||0)>0));const pool=breakthroughTypes.filter(t=>t.kind!=='critDamageCap'||critical);const a=pick(pool,rng).kind;kinds=[a,pick(pool.filter(t=>t.kind!==a),rng).kind];}
+ if(breakthrough){const a=pick(breakthroughTypes,rng).kind;kinds=[a,pick(breakthroughTypes.filter(t=>t.kind!==a),rng).kind];}
  else if(first){kinds=rng()<.5?['crew','damage']:['damage','crew'];}
  else{
   const available=gateTypes.filter(t=>t.kind!=='critChance'||s.players.some(p=>(p.critChance||0)<1));

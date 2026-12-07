@@ -31,7 +31,7 @@ test('攻击和攻速按当前值占上限比例递减，突破后同一成长�
 
 test('突破门按固定节奏提供两种上限选择，主标题显示随机成长值',()=>{
  const s=createState(['solo'],1,'endless');let breaks=0;
- for(let i=0;i<30;i++){s.time=1+i*6;const g=rollGate(s,()=>.5);if(g.breakthrough){breaks++;assert.deepEqual([g.left.kind,g.right.kind].sort(),['damageCap','rateCap']);assert.equal(g.negative,false);}}
+ for(let i=0;i<30;i++){s.time=1+i*6;const g=rollGate(s,()=>.5);if(g.breakthrough){breaks++;assert.deepEqual([g.left.kind,g.right.kind].sort(),['critDamageCap','rateCap']);assert.equal(g.negative,false);}}
  assert.equal(breaks,5);
  const campaign=createState();campaign.time=55;campaign.gateCount=9;assert.equal(rollGate(campaign,()=>.5).breakthrough,false);
  assert.equal(rollBuff('damage',false,()=>.5,'endless').label,'攻击成长 +60');assert.ok(!rollBuff('rate',false,()=>.5,'endless').label.includes('%'));
@@ -89,7 +89,7 @@ test('200个固定种子选门回放，5分钟后的怪物压力增长快于构�
   for(let i=0;i<100;i++){
    s.time=1+i*6;const g=rollGate(s,rng);const choices=[g.left,g.right].map(buff=>{const next=structuredClone(p);applyBuff(next,buff);return {buff,score:power(next)};});
    const chosen=g.breakthrough&&choices[0].score===choices[1].score?
-    choices.find(c=>c.buff.kind===(p.damage/p.damageCap>=p.rate/p.rateCap?'damageCap':'rateCap')):choices.sort((a,b)=>b.score-a.score)[0];
+    choices.find(c=>c.buff.kind===(p.damage/p.damageCap>=p.rate/p.rateCap?'damageCap':'rateCap'))||choices[0]:choices.sort((a,b)=>b.score-a.score)[0];
    applyBuff(p,chosen.buff);const minute=(i+1)/10;if(samples[minute])samples[minute].push(power(p));
   }
  }
