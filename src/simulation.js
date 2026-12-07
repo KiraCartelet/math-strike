@@ -1,5 +1,5 @@
 export const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
-export function player(id,index=0){return {id,x:index?310:170,y:665,hp:100,maxHp:100,damage:10,rate:3,crew:1,shield:0,hurtCooldown:0,shot:0,kills:0,evolution:1,powerTime:0,spreadTime:0,barrierTime:0,barrier:0,lifesteal:0,healBudget:0,endless:false,damageGrowth:0,rateGrowth:0,damageCap:200,rateCap:12,weapon:'rifle'};}
+export function player(id,index=0){return {id,x:index?310:170,y:665,hp:100,maxHp:100,damage:10,rate:3,crew:1,shield:0,hurtCooldown:0,shot:0,kills:0,evolution:1,powerTime:0,spreadTime:0,barrierTime:0,barrier:0,lifesteal:0,healBudget:0,endless:false,damageGrowth:0,rateGrowth:0,damageCap:200,rateCap:12,weapon:'rifle',weaponLevels:{rifle:1,missile:0,rail:0}};}
 export function createState(ids=['solo'],stage=1,mode='campaign'){return {mode,nextBoss:mode==='endless'?60:40,bossKills:0,stage,time:0,status:'playing',players:ids.map((id,i)=>({...player(id,i),endless:mode==='endless',damageCap:mode==='endless'?40:200,rateCap:mode==='endless'?6:12})),enemies:[],bullets:[],gates:[],effects:[],score:0,spawn:0,gate:1,serial:0,gateCount:0,penaltyCount:0,items:[],itemTimer:7,lastItemKind:null,bossSpawned:false,weaponTimer:12,weaponDrops:0,weaponMisses:0,lastWeaponDrop:null};}
 // 继承额外成长的30%；人数向上取整保留骨干，小队总开局输出最多为初始值5.5倍。
 export function carryStats(p){
@@ -20,7 +20,7 @@ export function carryStats(p){
 export function advanceState(previous){
  const won=previous.status==='won';
  const next=createState(previous.players.map(p=>p.id),won?previous.stage+1:1,previous.mode);
- if(won)next.players.forEach(p=>Object.assign(p,carryStats(previous.players.find(old=>old.id===p.id)),{weapon:previous.players.find(old=>old.id===p.id).weapon||'rifle'}));
+ if(won)next.players.forEach(p=>Object.assign(p,carryStats(previous.players.find(old=>old.id===p.id)),{weapon:previous.players.find(old=>old.id===p.id).weapon||'rifle',weaponLevels:{...previous.players.find(old=>old.id===p.id).weaponLevels}}));
  return next;
 }
 export const gateTypes=[
@@ -84,7 +84,7 @@ export function applyItem(p,kind){
  else if(kind==='barrier'){p.barrierTime=10;p.barrier=35;}
  else throw new Error('Unknown item kind');
 }
-export function combatColumns(p){return Math.min(10,volleyColumns(p.crew)+(p.spreadTime>0?2:0));}
+export function combatColumns(p){return volleyColumns(p.crew)+(p.spreadTime>0?2:0)+2*weaponFor(p).wingPairs;}
 // Keep early squad growth; additional recruits beyond 15 have square-root output gains.
 export function squadPower(p){return p.endless&&p.crew>15?15+Math.sqrt(p.crew-15):p.crew;}
 export function defenseMultiplier(p){return p.endless?1+.6*p.shield:1;}
@@ -93,23 +93,40 @@ export const weaponTypes=[
  {id:'missile',name:'高爆导弹',symbol:'弹',detail:'慢射范围爆炸',color:0xffb36b,rate:.55,power:.85,speed:400},
  {id:'rail',name:'穿透轨道枪',symbol:'轨',detail:'贯穿3目标',color:0x79dfff,rate:.7,power:.95,speed:950},
 ];
-export const weaponFor=p=>weaponTypes.find(w=>w.id===p.weapon)||weaponTypes[0];
-export function equipWeapon(p,id){if(!weaponTypes.some(w=>w.id===id))throw new Error('Unknown weapon');p.weapon=id;p.shot=0;}
+export function weaponLevel(p,id=p.weapon||'rifle'){return clamp(Math.floor(p.weaponLevels?.[id]??(id===(p.weapon||'rifle')?1:0)),0,3);}
+export function weaponFor(p){
+ const w=weaponTypes.find(w=>w.id===p.weapon)||weaponTypes[0],level=Math.max(1,weaponLevel(p,w.id)),up=level-1;
+ const radius=75+20*up,pierce=3+up,wingPairs=w.id==='rifle'?up:0;
+ const detail=w.id==='rail'?`贯穿${pierce}目标`:w.id==='missile'?`爆炸半径${radius}`:wingPairs?`侧翼弹道 +${wingPairs*2}发`:'均衡连射';
+ return {...w,level,radius,pierce,wingPairs,rateBonus:1+.04*up,rate:w.rate*(1+.04*up),power:w.power*(1+.05*up),detail,
+  bonus:up?`武器攻击 +${up*5}% · 攻速 +${up*4}%`:'重复拾取升至 LV.2'};
+}
+export function equipWeapon(p,id){
+ if(!weaponTypes.some(w=>w.id===id))throw new Error('Unknown weapon');
+ const level=Math.min(3,weaponLevel(p,id)+1);p.weaponLevels={...p.weaponLevels,[id]:level};p.weapon=id;p.shot=0;
+}
+export function weaponPickupPreview(p,id){
+ const before=weaponLevel(p,id),next={...p};equipWeapon(next,id);const w=weaponFor(next);
+ return {...w,label:`${w.name} LV.${w.level}`,action:before===0?'拾取装备':before<3?'拾取升级':p.weapon===id?'已满级':'切换武器'};
+}
 export function volleyRows(crew){return clamp(1+Math.ceil(Math.max(0,crew-15)/16),1,6);}
 // Aggregate excessive visual fire into projectile damage while preserving theoretical DPS.
 export function firingRate(p){return Math.min(20,p.rate*weaponFor(p).rate,160/(combatColumns(p)*volleyRows(p.crew)));}
 export function fireVolley(p){
  const base=volleyColumns(p.crew),count=combatColumns(p),rows=volleyRows(p.crew),spread=p.spreadTime>0,powered=p.powerTime>0,w=weaponFor(p);
- const total=Math.min(1e100,p.damage*squadPower(p)*defenseMultiplier(p)*(powered?1.5:1)*(p.rate/firingRate(p))*w.power);
+ const total=Math.min(1e100,p.damage*squadPower(p)*defenseMultiplier(p)*(powered?1.5:1)*(p.rate*w.rateBonus/firingRate(p))*w.power);
  return Array.from({length:count*rows},(_,index)=>{
-  const row=Math.floor(index/count),j=index%count,wing=spread&&(j===0||j===count-1);
+  const row=Math.floor(index/count),j=index%count,side=(count-base)/2,wing=j<side||j>=side+base;
+  const distance=j<side?side-j:j-side-base+1,wingPower=distance<=w.wingPairs?.04:.075;
   return {x:p.x+(j-(count-1)/2)*18,y:p.y-25-row*14,v:0,speed:w.speed,
-   vx:wing?(j===0?-65:65):0,owner:p.id,damage:wing?total*.075/rows:total/(base*rows),powered,spread,weapon:w.id,row};
+   vx:wing?(j<side?-1:1)*(distance<=w.wingPairs?35+20*(distance-1):65+20*w.wingPairs):0,owner:p.id,damage:wing?total*wingPower/rows:total/(base*rows),powered,spread,weapon:w.id,weaponLevel:w.level,radius:w.radius,pierce:w.pierce,row};
  });
 }
 export function rollWeaponDrop(s,rng=Math.random){
- const held=new Set(s.players.map(p=>p.weapon||'rifle'));
- let pool=weaponTypes.filter(w=>!held.has(w.id)&&w.id!==s.lastWeaponDrop);
+ const alive=s.players.filter(p=>p.hp>0),held=new Set(alive.map(p=>p.weapon||'rifle'));
+ const upgrades=weaponTypes.filter(w=>alive.some(p=>p.weapon===w.id&&weaponLevel(p,w.id)<3));
+ const upgrade=s.weaponDrops>0&&upgrades.length>0&&rng()<.45;
+ let pool=upgrade?upgrades:weaponTypes.filter(w=>!held.has(w.id)&&w.id!==s.lastWeaponDrop);
  if(!pool.length)pool=weaponTypes.filter(w=>w.id!==s.lastWeaponDrop);
  const w=pick(pool,rng);s.lastWeaponDrop=w.id;s.weaponDrops++;
  return {id:++s.serial,x:90+rng()*300,y:150,kind:'weapon',weapon:w.id};
@@ -257,7 +274,7 @@ export function step(s,dt,inputs={}){
  for(const item of s.items){
   item.y+=115*dt;
   const p=s.players.find(p=>p.hp>0&&Math.hypot(p.x-item.x,p.y-item.y)<35);
-  if(p){if(item.kind==='weapon'){equipWeapon(p,item.weapon);const w=weaponFor(p);fx(s,p.x,p.y-85,'装备 '+w.name,w.color);fx(s,p.x,p.y-115,w.detail,w.color);}else{applyItem(p,item.kind);const type=itemTypes.find(t=>t.kind===item.kind);fx(s,p.x,p.y-85,type.label,type.color);fx(s,p.x,p.y-115,type.detail,type.color);}item.y=1000;}
+  if(p){if(item.kind==='weapon'){equipWeapon(p,item.weapon);const w=weaponFor(p);fx(s,p.x,p.y-85,`${w.name} LV.${w.level}`,w.color);fx(s,p.x,p.y-115,`${w.detail} · ${w.bonus}`,w.color);}else{applyItem(p,item.kind);const type=itemTypes.find(t=>t.kind===item.kind);fx(s,p.x,p.y-85,type.label,type.color);fx(s,p.x,p.y-115,type.detail,type.color);}item.y=1000;}
  }
  s.items=s.items.filter(item=>item.y<850);
  if(s.time>=s.nextBoss){
@@ -282,10 +299,10 @@ export function step(s,dt,inputs={}){
     if(target.hp<=0)continue;
     if(b.weapon==='missile'){
      dealHit(s,target,b,b.damage);
-     for(const e of s.enemies)if(e!==target&&e.hp>0&&Math.hypot(e.x-target.x,e.y-target.y)<=75)dealHit(s,e,b,b.damage*.65);
-     s.effects.push({id:++s.serial,kind:'explosion',x:target.x,y:target.y,radius:75,color:0xffb36b,life:.3,maxLife:.3});b.dead=true;
+     for(const e of s.enemies)if(e!==target&&e.hp>0&&Math.hypot(e.x-target.x,e.y-target.y)<=(b.radius||75))dealHit(s,e,b,b.damage*.65);
+     s.effects.push({id:++s.serial,kind:'explosion',x:target.x,y:target.y,radius:b.radius||75,color:0xffb36b,life:.3,maxLife:.3});b.dead=true;
     }else if(b.weapon==='rail'){
-     b.hitIds??=[];dealHit(s,target,b,b.damage*.7**b.hitIds.length);b.hitIds.push(target.id);if(b.hitIds.length>=3)b.dead=true;
+     b.hitIds??=[];dealHit(s,target,b,b.damage*.7**b.hitIds.length);b.hitIds.push(target.id);if(b.hitIds.length>=(b.pierce||3))b.dead=true;
     }else{dealHit(s,target,b,b.damage);b.dead=true;}
     if(b.dead)break;
    }
