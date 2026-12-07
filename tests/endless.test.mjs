@@ -25,7 +25,7 @@ test('攻击和攻速按当前值占上限比例递减，突破后同一成长�
   for(const ratio of [.4,.55,.7,.9]){const p=createState(['solo'],1,'endless').players[0];p[kind]=cap*ratio;const before=p[kind];applyBuff(p,buff);const gain=p[kind]-before;assert.ok(gain>0&&gain<prev);prev=gain;}
   const p=createState(['solo'],1,'endless').players[0];p[kind]=cap*.75;const q={...p};applyBuff(q,buff);const oldGain=q[kind]-p[kind];
   applyBuff(p,rollBuff(kind+'Cap'));const before=p[kind];applyBuff(p,buff);assert.ok(p[kind]-before>oldGain);
-  const current=p[kind];applyBuff(p,{kind,value:10,negative:true});assert.ok(Math.abs(p[kind]-current*.9)<1e-9);
+  const current=p[kind];applyBuff(p,{kind,value:10,negative:true});assert.equal(p[kind],current);
  }
 });
 

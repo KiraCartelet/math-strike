@@ -2,7 +2,7 @@ import {hasHex,initHexMode,hexUltimate,hexOutput,hexCooldown,hexGate,hexTick,hex
 export const isEndless=mode=>mode==='endless'||mode==='hex';
 export const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 export function player(id,index=0){return {id,x:index?310:170,y:665,hp:100,maxHp:100,damage:10,rate:3,crew:1,shield:0,hurtCooldown:0,shot:0,fireInterval:1/3,kills:0,evolution:1,powerTime:0,spreadTime:0,barrierTime:0,barrier:0,lifesteal:0,healBudget:0,endless:false,damageGrowth:0,rateGrowth:0,damageCap:200,rateCap:12,weapon:'rifle',weaponLevels:{rifle:1,missile:0,rail:0},masteryCooldown:0,switchTime:0};}
-export function createState(ids=['solo'],stage=1,mode='campaign'){if(mode==='hex'&&ids.length!==1)throw new Error('海克斯无尽暂仅支持单人');const s={mode,nextBoss:isEndless(mode)?60:40,bossKills:0,stage,time:0,status:'playing',players:ids.map((id,i)=>({...player(id,i),endless:isEndless(mode),damageCap:isEndless(mode)?40:200,rateCap:isEndless(mode)?6:12})),enemies:[],bullets:[],gates:[],effects:[],score:0,spawn:0,gate:1,serial:0,gateCount:0,penaltyCount:0,items:[],itemTimer:7,lastItemKind:null,bossSpawned:false,weaponTimer:60,weaponChoices:[]};if(mode==='hex')initHexMode(s);return s;}
+export function createState(ids=['solo'],stage=1,mode='campaign'){if(mode==='hex'&&ids.length!==1)throw new Error('海克斯无尽暂仅支持单人');const s={mode,nextBoss:isEndless(mode)?60:40,bossKills:0,stage,time:0,status:'playing',players:ids.map((id,i)=>({...player(id,i),endless:isEndless(mode),damageCap:isEndless(mode)?40:200,rateCap:isEndless(mode)?6:12})),enemies:[],bullets:[],gates:[],effects:[],score:0,spawn:0,gate:1,serial:0,gateCount:0,items:[],itemTimer:7,lastItemKind:null,bossSpawned:false,weaponTimer:60,weaponChoices:[]};if(mode==='hex')initHexMode(s);return s;}
 // 继承额外成长的30%；人数向上取整保留骨干，小队总开局输出最多为初始值5.5倍。
 export function carryStats(p){
  const crew=1+Math.min(4,Math.ceil(Math.max(0,p.crew-1)*.3));
@@ -39,32 +39,22 @@ const growthDisplay=(kind,value)=>Math.round(20+80*(kind==='damage'?((value-1)*1
 const growthLabel=(kind,value)=>`${kind==='damage'?'攻击':'攻速'}成长 +${growthDisplay(kind,value)}`;
 const pick=(items,rng)=>items[Math.min(items.length-1,Math.floor(rng()*items.length))];
 export function rollBuff(kind,negative=false,rng=Math.random,mode='campaign'){
- const type=[...gateTypes,...breakthroughTypes].find(t=>t.kind===kind);
- if(!type)throw new Error('Unknown buff kind');
- if(kind==='damageCap'||kind==='rateCap'){if(negative)throw new Error('Unsupported penalty');const value=kind==='damageCap'?20:1.5;return {...type,value,negative:false,label:`${kind==='damageCap'?'伤害':'攻速'}上限 +${value}`};}
- if(negative&&!['damage','rate'].includes(kind))throw new Error('Unsupported penalty');
- if(isEndless(mode)&&!negative&&['damage','rate'].includes(kind)){
-  const grade=20+Math.min(80,Math.floor(rng()*81));
-  const value=kind==='damage'?1+(15+(grade-20)*50/80)/100:15+(grade-20)*35/80;
+ if(negative)throw new Error('Negative buffs have been removed');
+ const type=[...gateTypes,...breakthroughTypes].find(t=>t.kind===kind);if(!type)throw new Error('Unknown buff kind');
+ if(kind==='damageCap'||kind==='rateCap'){const value=kind==='damageCap'?20:1.5;return {...type,value,negative:false,label:`${kind==='damageCap'?'伤害':'攻速'}上限 +${value}`};}
+ if(isEndless(mode)&&['damage','rate'].includes(kind)){
+  const grade=20+Math.min(80,Math.floor(rng()*81)),value=kind==='damage'?1+(15+(grade-20)*50/80)/100:15+(grade-20)*35/80;
   return {...type,value,negative:false,label:growthLabel(kind,value)};
  }
- const value=negative?pick([8,10,10,12],rng):pick({
-  crew:[1,2,2,3],damage:[1.15,1.25,1.35,1.35,1.5,1.65],
-  lifesteal:[1,1,2,2,3],rate:[15,20,25,30,40,50],shield:[8,12,12,16,20],
- }[kind],rng);
- const label=isEndless(mode)&&!negative&&['damage','rate'].includes(kind)?growthLabel(kind,value):negative?`${kind==='damage'?'伤害':'攻速'} −${value}%`:
-  kind==='crew'?`队友 +${value}`:kind==='damage'?`伤害 ×${value}`:
-  kind==='lifesteal'?`吸血 +${value}%`:kind==='rate'?`攻速 +${value}%`:`减伤 +${value}%`;
- return {...type,value,negative,label,...(negative?{symbol:'−',color:0xff7d95}:{})};
+ const value=pick({crew:[1,2,2,3],damage:[1.15,1.25,1.35,1.35,1.5,1.65],lifesteal:[1,1,2,2,3],rate:[15,20,25,30,40,50],shield:[8,12,12,16,20]}[kind],rng);
+ const label=kind==='crew'?`队友 +${value}`:kind==='damage'?`伤害 ×${value}`:kind==='lifesteal'?`吸血 +${value}%`:kind==='rate'?`攻速 +${value}%`:`减伤 +${value}%`;
+ return {...type,value,negative:false,label};
 }
 export function rollGate(s,rng=Math.random){
  const first=s.gateCount===0;
  const breakthrough=isEndless(s.mode)&&s.time>=30&&(s.gateCount+1)%5===0;
- // 每关至多一次负收益，先获得至少三次成长机会，Boss前恢复正收益。
- const negative=!breakthrough&&s.time>=18&&s.time<=30&&s.gateCount>=3&&s.penaltyCount===0&&rng()<.22;
  let kinds;
  if(breakthrough)kinds=rng()<.5?['damageCap','rateCap']:['rateCap','damageCap'];
- else if(negative){kinds=rng()<.5?['damage','rate']:['rate','damage'];s.penaltyCount++;}
  else if(first){kinds=rng()<.5?['crew','damage']:['damage','crew'];}
  else{
   const a=pick(gateTypes,rng).kind;
@@ -73,7 +63,7 @@ export function rollGate(s,rng=Math.random){
   kinds=[a,b];
  }
  s.gateCount++;
- return {id:++s.serial,y:first?250:-45,left:rollBuff(kinds[0],negative,rng,s.mode),right:rollBuff(kinds[1],negative,rng,s.mode),negative,breakthrough};
+ return {id:++s.serial,y:first?250:-45,left:rollBuff(kinds[0],false,rng,s.mode),right:rollBuff(kinds[1],false,rng,s.mode),negative:false,breakthrough};
 }
 export function volleyColumns(crew){return clamp(1+Math.floor((crew-1)/2),1,8);}
 export const itemTypes=[
@@ -185,7 +175,8 @@ function growStat(p,stat,points){
  p[bank]=Math.min(1e100,p[bank]+Math.max(0,points-consumed));
 }
 export function applyBuff(p,buff){
- const {kind,value,negative}=buff;
+ if(buff.negative)return '负面效果已移除';
+ const {kind,value}=buff;
  const before=p[kind];
  const bonusStat=kind==='damageCap'?'damage':kind==='rateCap'?'rate':null;
  const beforeBonus=bonusStat?p[bonusStat]:0;
@@ -196,13 +187,11 @@ export function applyBuff(p,buff){
    p[bonusStat]=Math.min(p[kind],p[bonusStat]+(bonusStat==='damage'?3:.3));
    const bank=bonusStat+'Growth',stored=p[bank];p[bank]=0;
    if(stored>0)growStat(p,bonusStat,stored);
-  }else if(negative){
-   p[kind]=clamp(p[kind]*(1-value/100),kind==='damage'?6:2,p[kind+'Cap']);
   }else growStat(p,kind,growthPoints(kind,value)*(hasHex(p,'compound')?1.2:1));
  }else{
   if(kind==='crew')p.crew=clamp(p.crew+value+(hasHex(p,'compound')?1:0),1,p.endless?1e100:15);
-  if(kind==='damage')p.damage=clamp(p.damage*(negative?1-value/100:value),6,200);
-  if(kind==='rate')p.rate=clamp(p.rate*(1+(negative?-value:value)/100),2,12);
+  if(kind==='damage')p.damage=clamp(p.damage*value,6,200);
+  if(kind==='rate')p.rate=clamp(p.rate*(1+value/100),2,12);
  }
  if(kind==='shield'){
   p.shield=clamp(p.shield+value/100,0,.75);
@@ -214,13 +203,14 @@ export function applyBuff(p,buff){
  if(kind==='lifesteal')p.lifesteal=clamp(p.lifesteal+value/100,0,.15);
  p.evolution=Math.min(4,1+Math.floor((p.crew-1)/4)+(p.damage>=22?1:0));
  if(p.endless&&['damage','rate'].includes(kind))return Math.abs(p[kind]-before)<1e-8?
-  (negative?'已达属性下限':'强化已储存 · 突破上限生效'):`${kind==='damage'?'伤害':'攻速'} ${p[kind]>before?'+':'−'}${gainText(before,p[kind])}${kind==='rate'?'/秒':''}`;
+  '强化已储存 · 突破上限生效':`${kind==='damage'?'伤害':'攻速'} ${p[kind]>before?'+':'−'}${gainText(before,p[kind])}${kind==='rate'?'/秒':''}`;
  if(p.endless&&bonusStat)return `${buff.label} · ${bonusStat==='damage'?'伤害':'攻速'} +${gainText(beforeBonus,p[bonusStat])}${bonusStat==='rate'?'/秒':''}`;
  if(healthGain>0)return `减伤 +${Math.round((p.shield-before)*100)}% · 生命 +${healthGain} · 防线火力提升`;
  return before===p[kind]?'已达属性上限/下限':kind==='crew'&&hasHex(p,'compound')?`队友 +${p.crew-before}`:buff.label;
 }
 // Preview the same calculation used on pickup, against this client's own player.
 export function buffPreview(p,buff){
+ if(buff.negative)return {label:'负面效果已移除',detail:'属性保持不变'};
  if(hasHex(p||{},'compound')&&buff.kind==='crew')return {label:`队友 +${buff.value+1}`,detail:'复利引擎 +1人'};
  if(!p?.endless||!['damage','rate','damageCap','rateCap','shield'].includes(buff.kind))return {label:buff.label,detail:''};
  const next={...p};applyBuff(next,buff);
@@ -231,8 +221,8 @@ export function buffPreview(p,buff){
  const delta=next[stat]-p[stat];
  if(kind==='damageCap'||kind==='rateCap')return {label:buff.label,
   detail:`实际 +${Math.abs(delta)<1e-8?'0':gainText(p[stat],next[stat])}${stat==='rate'?'/秒':''} · ${fmt(p[stat])}→${fmt(next[stat])}`};
- const label=buff.negative?buff.label:growthLabel(kind,buff.value);
- if(Math.abs(delta)<1e-8)return {label,detail:buff.negative?'实际 −0 · 已达下限':'实际 +0 · 已满，先突破'};
+ const label=growthLabel(kind,buff.value);
+ if(Math.abs(delta)<1e-8)return {label,detail:'实际 +0 · 已满，先突破'};
  // Match the sidebar's visible precision rather than displaying hidden growth points.
  return {label,detail:`实际 ${delta>0?'+':'−'}${gainText(p[stat],next[stat])}${stat==='rate'?'/秒':''} · ${fmt(p[stat])}→${fmt(next[stat])}`};
 }

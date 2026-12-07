@@ -21,18 +21,15 @@ test('随机正收益数值有变化且在规定范围内',()=>{
   assert.ok(values.size>=3);
  }
 });
-test('风险门只在中段出现，每关至多一次，前后必有正向成长',()=>{
- for(const time of [1,7,13,31,37]){const s=createState();s.gateCount=4;s.time=time;assert.equal(rollGate(s,()=>0).negative,false);}
- const s=createState();s.gateCount=3;s.time=19;const g=rollGate(s,()=>0);
- assert.equal(g.negative,true);assert.equal(g.left.negative,true);assert.equal(g.right.negative,true);assert.notEqual(g.left.kind,g.right.kind);
- assert.equal(s.penaltyCount,1);s.time=25;assert.equal(rollGate(s,()=>0).negative,false);
+test('所有模式在任意时间与种子下只生成正向数学门',()=>{
+ for(const mode of ['campaign','endless','hex'])for(const time of [1,7,13,19,25,31,37,60,120,600])for(const r of [0,.1,.21,.5,.99]){
+  const s=createState(['solo'],1,mode);s.gateCount=3;s.time=time;const g=rollGate(s,()=>r);assert.equal(g.negative,false);assert.equal(g.left.negative,false);assert.equal(g.right.negative,false);assert.notEqual(g.left.kind,g.right.kind);
+  for(const buff of [g.left,g.right]){const p=s.players[0],before=structuredClone(p);applyBuff(p,buff);for(const key of ['damage','rate','crew','shield','lifesteal','damageCap','rateCap'])assert.ok(p[key]>=before[key]);}
+ }
 });
-test('风险选项精确扣除标示比例且不扣生命或人数',()=>{
- const p=player('a');p.crew=7;p.damage=50;p.rate=6;const b=rollBuff('damage',true,()=>.9);
- const initial=p.damage;applyBuff(p,b);assert.ok(Math.abs(p.damage-initial*(1-b.value/100))<1e-10);
- const speed=rollBuff('rate',true,()=>.5);applyBuff(p,speed);assert.ok(Math.abs(p.rate-6*(1-speed.value/100))<1e-10);
- assert.equal(p.crew,7);assert.equal(p.hp,100);
- for(let i=0;i<100;i++){applyBuff(p,b);applyBuff(p,speed);}assert.equal(p.damage,6);assert.equal(p.rate,2);
+test('旧版负面数据不再扣属性，也不能继续生成负面选项',()=>{
+ assert.throws(()=>rollBuff('damage',true),/removed/);assert.throws(()=>rollBuff('rate',true),/removed/);
+ for(const mode of ['campaign','endless','hex']){const p=createState(['solo'],1,mode).players[0];Object.assign(p,{crew:7,damage:30,rate:6});const before=structuredClone(p);for(const kind of ['damage','rate'])applyBuff(p,{kind,value:10,negative:true});assert.deepEqual(p,before);}
 });
 test('人数成长增加真实弹道列数，保持每人输出贡献且在赛道内',()=>{
  let last=0;for(let crew=1;crew<=15;crew++){
@@ -46,7 +43,7 @@ test('人数成长增加真实弹道列数，保持每人输出贡献且在赛�
  }
  assert.equal(volleyColumns(1),1);assert.equal(volleyColumns(3),2);assert.equal(volleyColumns(15),8);
 });
-test('随机门序列持续带来净成长且风险频率受控（固定种子）',()=>{
+test('随机门序列持续带来净成长且完全没有负收益（固定种子）',()=>{
  let penalties=0,minimumPower=Infinity,total=0;
  for(let seed=1;seed<=500;seed++){
   let n=seed;const rng=()=>{n=(Math.imul(1664525,n)+1013904223)>>>0;return n/4294967296;};
@@ -57,9 +54,9 @@ test('随机门序列持续带来净成长且风险频率受控（固定种子�
    applyBuff(p,rng()<.5?g.left:g.right);
   }
   const power=p.damage*p.rate*p.crew;minimumPower=Math.min(minimumPower,power);total+=power;
-  assert.ok(negativeCount<=1);penalties+=negativeCount;
+  assert.equal(negativeCount,0);penalties+=negativeCount;
  }
- assert.ok(minimumPower>30);assert.ok(total/500>120);assert.ok(penalties>100&&penalties<250);
+ assert.ok(minimumPower>30);assert.ok(total/500>120);assert.equal(penalties,0);
 });
 
 test('通关继承只保留额外成长，负属性不跨关，生命与战场重置',()=>{

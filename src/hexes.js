@@ -8,7 +8,7 @@ export const hexCatalog=[
  {id:'jewel',name:'珠光护手',tag:'暴击 · 技能',color:'#f4b3ff',description:'常规攻击与满级技能有20%概率造成150%伤害；不对二次触发伤害重复暴击。'},
  {id:'titan',name:'歌利亚巨人',tag:'生命 · 防线',color:'#99dfad',description:'最大生命提高35%，立即补足增加的生命；吸血每秒恢复上限、护盾及灼烧光环随生命联动提升。'},
  {id:'blood',name:'鲜血护盾',tag:'吸血 · 转化',color:'#ff9ca9',description:'吸血+3%（仍受15%上限限制）。满血时将50%溢出吸血转为护盾，最多储存20%最大生命，与突破回响共用额度。'},
- {id:'compound',name:'复利引擎',tag:'数学 · 成长',color:'#77efc5',description:'正向攻击、攻速门的成长收益提高20%；队友门额外增加1人。负面门不放大，属性上限仍有效。'},
+ {id:'compound',name:'复利引擎',tag:'数学 · 成长',color:'#77efc5',description:'正向攻击、攻速门的成长收益提高20%；队友门额外增加1人。属性上限仍有效。'},
  {id:'echo',name:'突破回响',tag:'上限 · 护盾',color:'#ffe18f',description:'每次通过伤害或攻速上限突破门，回复10%最大生命，并获得15%最大生命护盾；共享护盾上限20%。'},
  {id:'cooldown',name:'冷却传动',tag:'攻速 · 满级技能',color:'#84dce2',description:'满级技能冷却缩短25%；正向攻速门再减少1秒剩余冷却。高攻速成长流也能强化专属技能。'},
  {id:'giant',name:'巨人杀手',tag:'精英 · Boss',color:'#eab18a',description:'对精英与Boss的全部伤害提高25%，可与步枪狙击、导弹重弹和轨道枪扫射联动。'},
@@ -38,7 +38,7 @@ export const hexCooldown=(p,base)=>base*(hasHex(p,'cooldown')?.75:1);
 const mindCapacity=p=>Math.min(p.maxHp*.4,10+p.damage*.25+p.rate*.8);
 const effect=(s,p,text,color=0xd4a0ff)=>s.effects.push({id:++s.serial,x:p.x,y:p.y-75,text,color,life:1.2});
 export function hexGate(p,buff){
- if(!p.hex)return;
+ if(!p.hex||buff.negative)return;
  if(hasHex(p,'cooldown')&&buff.kind==='rate'&&!buff.negative)p.masteryCooldown=Math.max(0,p.masteryCooldown-1);
  if(hasHex(p,'echo')&&['damageCap','rateCap'].includes(buff.kind)){p.hp=Math.min(p.maxHp,p.hp+p.maxHp*.1);p.hex.guard=Math.min(p.maxHp*.2,p.hex.guard+p.maxHp*.15);}
 }
