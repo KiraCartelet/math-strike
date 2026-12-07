@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createState,step,applyBuff,advanceState,difficulty,fireVolley,squadOffsets,squadPower,rollGate,rollBuff,buffPreview,defenseMultiplier} from '../src/simulation.js';
+import {createState,step,applyBuff,advanceState,difficulty,fireVolley,squadOffsets,squadPower,rollGate,rollBuff,buffPreview,defenseMultiplier,firingRate} from '../src/simulation.js';
 import {presentation,position} from '../src/network.js';
 test('无尽每分钟刷Boss，击杀不结算，失败重开仍为无尽',()=>{
  const s=createState(['a','b'],1,'endless');s.players.forEach(p=>p.shot=999);
@@ -40,8 +40,8 @@ test('突破门按固定节奏提供两种上限选择，主标题显示随机�
 test('15人以后人数输出递减，高攻速依旧折算且画面实体有界',()=>{
  const s=createState(['solo'],1,'endless'),p=s.players[0];p.crew=15;assert.equal(squadPower(p),15);p.crew=115;assert.equal(squadPower(p),25);
  applyBuff(p,{kind:'rateCap',value:24});for(let i=0;i<30;i++)applyBuff(p,{kind:'rate',value:50});assert.ok(Math.abs(p.rate-30)<1e-9);
- assert.equal(squadOffsets(p.crew).length,15);const bullets=fireVolley(p);assert.ok(bullets.length<=10);
- assert.ok(Math.abs(bullets.reduce((n,b)=>n+b.damage,0)/(p.damage*squadPower(p)*p.rate/20)-1)<1e-10);
+ assert.equal(squadOffsets(p.crew).length,15);const bullets=fireVolley(p);assert.ok(bullets.length<=60);
+ assert.ok(Math.abs(bullets.reduce((n,b)=>n+b.damage,0)/(p.damage*squadPower(p)*p.rate/firingRate(p))-1)<1e-10);
  step(s,.01,{solo:{x:0,y:999}});assert.ok(p.y>=450);
  const a=difficulty(1,60,1,'endless'),b=difficulty(1,600,1,'endless');assert.ok(b.normalHp>a.normalHp&&b.damageScale>a.damageScale);assert.equal(b.eliteShoots,true);
 });
@@ -82,7 +82,7 @@ test('100个固定种子首关挂机均无法通关',t=>{
 
 
 test('200个固定种子选门回放，5分钟后的怪物压力增长快于构筑输出',()=>{
- const samples={3:[],5:[],10:[]};const power=p=>fireVolley(p).reduce((n,b)=>n+b.damage,0)*Math.min(20,p.rate);
+ const samples={3:[],5:[],10:[]};const power=p=>fireVolley(p).reduce((n,b)=>n+b.damage,0)*firingRate(p);
  for(let seed=1;seed<=200;seed++){
   let n=seed;const rng=()=>((n=(Math.imul(1664525,n)+1013904223)>>>0)/4294967296);
   const s=createState(['solo'],1,'endless'),p=s.players[0];

@@ -8,6 +8,6 @@ export function presentation(previous,current,alpha,target,id,elapsed=0){
   result[key]=current[key].map(p=>{const before=old.get(p.id);const shown=before?{...p,x:p.x===undefined?undefined:before.x+(p.x-before.x)*alpha,y:before.y+(p.y-before.y)*alpha}:{...p};
    if(key==='players'&&p.id===id&&p.hp>0)Object.assign(shown,position(p,target));return shown;});
  }
- result.bullets=current.bullets.map(b=>({...b,x:b.x+(b.vx||0)*Math.min(.1,elapsed),y:b.y+(b.owner==='enemy'?b.v:-650)*Math.min(.1,elapsed)}));
+ result.bullets=current.bullets.map(b=>({...b,x:b.x+(b.vx||0)*Math.min(.1,elapsed),y:b.y+(b.owner==='enemy'?b.v:-(b.speed||650))*Math.min(.1,elapsed)}));
  return result;
 }
