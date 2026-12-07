@@ -14,6 +14,9 @@ export const hexCatalog=[
  {id:'giant',tier:'prismatic',stats:{},name:'巨人杀手',tag:'精英 · Boss',color:'#eab18a',description:'对精英与Boss的全部伤害提高20%，可与步枪狙击、导弹重弹和轨道枪扫射联动。'},
  {id:'steady',tier:'gold',stats:{},name:'一板一眼',tag:'攻速 · 转换',color:'#f4cd70',description:'实际射击频率固定为每秒1次，将全部攻速持续转为攻击，按原理论输出的110%换算；后续攻速成长和武器攻速加成同样转为伤害。成长上限、储存和突破仍有效。'},
  {id:'basics',tier:'prismatic',stats:{},name:'回归基本功',tag:'步枪 · 伤害',color:'#d6a9ff',description:'将武器重置并锁定为一级步枪，武器升级与切换、所有道具失效，清除当前道具增益和武器进化；伤害提高25%。数学词条仍正常生效。'},
+ {id:'strength',tier:'silver',stats:{attack:.1},name:'大力',tag:'攻击',color:'#c2d3e0',description:'攻击力提高10%，作为固有加成，不占用基础攻击成长上限。'},
+ {id:'dexterity',tier:'silver',stats:{speed:.1},name:'灵巧',tag:'攻速',color:'#c2d3e0',description:'攻速提高10%，不占用基础攻速成长上限；持有一板一眼时转为攻击。'},
+ {id:'critical',tier:'gold',stats:{critChance:.5,critDamage:.25},name:'关键暴击',tag:'暴击',color:'#f4cd70',description:'获得50个百分点暴击率和25个百分点暴伤。暴率最高100%，暴伤超出当前上限的部分储存；持有珠光护手时溢出暴率照常转为暴伤。'},
  {id:'prismGift',tier:'gold',reward:'prismatic',stats:{},name:'质变:棱彩',tag:'随机 · 棱彩',color:'#f4cd70',description:'立即随机获得1个尚未拥有的棱彩海克斯，只计1次选择，不额外保留质变卡。'},
  {id:'goldGift',tier:'silver',reward:'gold',stats:{},name:'质变:黄金',tag:'随机 · 黄金',color:'#c2d3e0',description:'立即随机获得1个尚未拥有且符合条件的黄金海克斯，只计1次选择，不额外保留质变卡。'},
  {id:'silverGift',tier:'prismatic',reward:'any',rewardCount:2,stats:{},name:'质变:混沌',tag:'随机 · 不限品质',color:'#d6a9ff',description:'立即随机获得2个不同、尚未拥有且符合条件的海克斯，不限品质，这次仍只计1次选择，不占用额外选择次数。'},
@@ -36,6 +39,7 @@ export function initHexMode(s){s.players[0].hex=makeHexPlayer();s.hexMode={offer
 function grantHex(p,id){const h=p.hex;h.owned.push(id);
  if(id==='titan'){const gain=Math.round(p.maxHp*.35);p.maxHp+=gain;p.hp+=gain;}
  if(id==='jewel'){addHexCritDamage(p,.5);addCritChance(p,.5);}
+ if(id==='critical'){addHexCritDamage(p,.25);addCritChance(p,.5);}
  if(id==='blood')p.lifesteal=Math.min(.15,p.lifesteal+.03);
  if(id==='mind'){h.wardCap=mindCapacity(p);h.ward=h.wardCap;}
  if(id==='steady')p.shot=0;
@@ -62,10 +66,10 @@ export function rerollHex(s,rng=Math.random){
  mode.upgradeFrom=target!==tier?tier:null;mode.offers=offers;mode.rerolls--;return true;
 }
 export function hexUltimate(p,id=p.weapon){return !hasHex(p,'basics')&&!!p.hex?.ultimates.includes(id);}
-export const hexAttack=p=>hasHex(p,'titan')?1.15:1;
-export const hexSpeed=()=>1;
-export const hexEffectiveDamage=p=>hasHex(p,'steady')?Math.min(1e100,p.damage*p.rate*1.1):p.damage;
-export const hexEffectiveRate=p=>hasHex(p,'steady')?1:p.rate;
+export const hexAttack=p=>1+(hasHex(p,'titan')?.15:0)+(hasHex(p,'strength')?.1:0);
+export const hexSpeed=p=>hasHex(p,'dexterity')?1.1:1;
+export const hexEffectiveDamage=p=>hasHex(p,'steady')?Math.min(1e100,p.damage*p.rate*hexSpeed(p)*1.1):p.damage;
+export const hexEffectiveRate=p=>hasHex(p,'steady')?1:p.rate*hexSpeed(p);
 export const hexOutput=p=>hexAttack(p)*(hasHex(p,'basics')?1.25:1)*(p.hex?.rebirth>0?1.25:1);
 // Flat perk/conversion rewards respect the current cap and bank overflow as growth points.
 export function addHexCritDamage(p,gain){const actual=Math.min(gain,Math.max(0,p.critDamageCap-p.critDamage));p.critDamage+=actual;if(p.endless)p.critDamageGrowth=Math.min(1e100,p.critDamageGrowth+Math.max(0,gain-actual)*100);}
