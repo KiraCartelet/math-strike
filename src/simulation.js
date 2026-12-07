@@ -189,7 +189,8 @@ export function buffPreview(p,buff){
 export function difficulty(stage,time,playerCount=1,mode='campaign'){
  const progress=clamp((time-6)/34,0,1);
  const n=mode==='endless'?Math.max(0,time/60):Math.max(0,stage-1);
- const growth=mode==='endless'?Math.min(1e90,1.7**Math.min(400,time/60))*(1+.08*Math.max(0,n-2)):1;
+ // Preserve the first four minutes; use a linear tail instead of endless exponential HP growth.
+ const growth=mode==='endless'?Math.min(1e90,1.7**Math.min(4,n)*(1+.22*Math.max(0,n-4))*(1+.08*Math.max(0,n-2))):1;
  const level=1+.28*n+.025*n*n;
  const team=1+Math.max(0,playerCount-1)*.3;
  const arsenal=1+.04*Math.min(n,8)*progress;

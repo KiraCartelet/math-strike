@@ -171,3 +171,16 @@ test('10分钟满减伤构筑可承受多次Boss命中，但连续漏精英仍�
  assert.ok(p.hp>60);assert.equal(s.status,'playing');
  const leaking=make();leaking.enemies=Array.from({length:10},(_,i)=>({id:100+i,x:400,y:826,hp:100,maxHp:100,r:23,speed:0,boss:false,fire:999}));step(leaking,.01);assert.equal(leaking.status,'lost');
 });
+
+
+test('240秒前曲线保持，300秒后血量平滑增长并显著缓和，无突跳或停涨',()=>{
+ const at=t=>difficulty(1,t,1,'endless');
+ assert.equal(at(180).normalHp,972);assert.equal(at(240).normalHp,2243);assert.equal(at(240).bossHp,32602);
+ const five=at(300),six=at(360),ten=at(600);
+ assert.ok(five.normalHp>=3500&&five.normalHp<4000);assert.ok(five.bossHp<55000);
+ assert.ok(six.normalHp/five.normalHp<1.65);assert.ok(six.bossHp/five.bossHp<1.65);
+ assert.ok(ten.bossHp<400000);assert.ok(ten.bossHp>six.bossHp);
+ for(let t=241;t<=1200;t++){const a=at(t-1),b=at(t);assert.ok(b.normalHp>=a.normalHp&&b.bossHp>=a.bossHp);assert.ok(b.bossHp/a.bossHp<1.015);}
+ for(const t of [299.99,300,300.01])assert.ok(Math.abs(at(t).bossHp-five.bossHp)/five.bossHp<.001);
+ assert.ok(difficulty(1,600,2,'endless').bossHp>ten.bossHp);
+});
