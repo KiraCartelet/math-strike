@@ -1,0 +1,30 @@
+import {APP_VERSION,HOME_HIGHLIGHTS,RELEASES} from './release-notes.js';
+type GameContext={mode:string;online:boolean;time:number;stage:number;weapon:string};
+export function homeIntro(){return `<div class="intro home-intro"><span class="tag">v${APP_VERSION} · 近期更新</span><h2>数学突围</h2><section class="release-note" aria-label="版本更新简报"><strong>更新简报</strong><ul>${HOME_HIGHLIGHTS.map(line=>`<li>${line}</li>`).join('')}</ul></section><button id="solo" class="primary">开始单人突围 <small>SOLO RUN</small></button><button id="endless" class="secondary">无尽挑战 <small>ENDLESS / 每分钟 BOSS</small></button><button id="coop" class="secondary">双人合作 <small>CO-OP / 2 PLAYERS</small></button><div class="home-links"><button data-community="updates">更新记录</button><button id="feedback-home" data-community="feedback">反馈建议</button></div><div class="how">拖动 / WASD 走位 · 自动射击</div></div>`;}
+function requestId(){if(crypto.randomUUID)return crypto.randomUUID();const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const h=Array.from(b,v=>v.toString(16).padStart(2,'0')).join('');return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`;}
+export function setupCommunity({getContext,onOpen}:{getContext:()=>GameContext;onOpen:()=>()=>void}){
+ const panel=document.createElement('dialog');panel.id='community-dialog';panel.setAttribute('aria-labelledby','community-title');
+ panel.innerHTML=`<div class="community-content"><header class="community-header"><div><span class="eyebrow">MATH STRIKE · v${APP_VERSION}</span><h2 id="community-title">玩家反馈</h2></div><button type="button" id="community-close" aria-label="关闭">×</button></header><section id="updates-view" hidden>${RELEASES.map(release=>`<article class="release-entry"><div><strong>v${release.version} · ${release.title}</strong><time>${release.date}</time></div><ul>${release.notes.map(note=>`<li>${note}</li>`).join('')}</ul></article>`).join('')}</section><section id="feedback-view"><p class="community-intro">告诉作者哪里不好玩、哪里出了问题，或你想加入什么。反馈会每日汇总，确认后再安排修改。</p><form id="feedback-form"><div class="feedback-fields"><label>昵称 <span>选填</span><input id="feedback-nickname" name="nickname" maxlength="30" autocomplete="off" placeholder="如何称呼你"></label><label>反馈类型<select id="feedback-category" name="category"><option value="balance">难度与数值</option><option value="bug">游戏问题</option><option value="weapon">武器与弹幕</option><option value="network">联机与卡顿</option><option value="suggestion">功能建议</option><option value="other">其他</option></select></label></div><label class="feedback-message-label">反馈内容<textarea id="feedback-message" name="message" rows="5" minlength="3" maxlength="2000" required placeholder="例如：无尽模式300秒后，用导弹时怪物太难清；希望……"></textarea></label><p id="feedback-context" class="feedback-context"></p><p id="feedback-live-note" class="feedback-live-note" hidden>联机对局仍在继续，建议结束后再提交。</p><div class="feedback-actions"><button id="feedback-submit" class="primary" type="submit">提交反馈</button><button id="feedback-cancel" class="secondary" type="button">返回游戏</button></div><p id="feedback-status" role="status" aria-live="polite"></p></form></section></div>`;
+ document.body.append(panel);
+ const find=<T extends HTMLElement>(id:string)=>panel.querySelector<T>('#'+id)!;
+ const form=find<HTMLFormElement>('feedback-form'),status=find('feedback-status'),button=find<HTMLButtonElement>('feedback-submit');
+ let restore=()=>{},context:GameContext=getContext(),busy=false,pending:{key:string;body:Record<string,unknown>}|null=null,previousFocus:HTMLElement|null=null;
+ function open(kind:string){if(panel.open)return;previousFocus=document.activeElement as HTMLElement;context=getContext();restore=onOpen();const updates=kind==='updates';find('updates-view').hidden=!updates;find('feedback-view').hidden=updates;find('community-title').textContent=updates?'版本更新记录':'玩家反馈';
+  status.textContent='';find('feedback-context').textContent=`会附带 v${APP_VERSION}、${context.mode==='menu'?'首页':context.mode==='endless'?'无尽模式':'闯关模式'}、本局${Math.floor(context.time)}秒和当前武器，方便定位。`;
+  find('feedback-live-note').hidden=!(context.online&&context.mode!=='menu');panel.showModal();if(!updates)find('feedback-message').focus();}
+ const close=()=>panel.close();panel.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close();}});find('community-close').onclick=close;find('feedback-cancel').onclick=close;
+ panel.addEventListener('close',()=>{restore();restore=()=>{};previousFocus?.focus();});
+ document.addEventListener('click',event=>{const trigger=(event.target as HTMLElement).closest<HTMLElement>('[data-community]');if(trigger)open(trigger.dataset.community!);});
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();if(busy||!form.reportValidity())return;
+  const nickname=find<HTMLInputElement>('feedback-nickname').value.trim(),category=find<HTMLSelectElement>('feedback-category').value,message=find<HTMLTextAreaElement>('feedback-message').value.trim();
+  if(message.length<3){status.textContent='请填写至少3字的反馈内容';return;}
+  const key=JSON.stringify({nickname,category,message});if(!pending||pending.key!==key)pending={key,body:{requestId:requestId(),nickname,category,message,version:APP_VERSION,context}};
+  busy=true;button.disabled=true;button.textContent='正在提交…';status.textContent='';
+  try{const response=await fetch('/api/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(pending.body),signal:AbortSignal.timeout(15000)});const data=await response.json();if(!response.ok){if(response.status===409)pending=null;throw Error(data.error||'提交失败，请稍后重试');}
+   status.textContent=`已收到！反馈编号 ${String(data.id).slice(0,8)}。作者确认后再安排更新。`;form.reset();pending=null;
+  }catch(error){status.textContent=error instanceof Error&&!['TimeoutError','TypeError','AbortError'].includes(error.name)?error.message:'连接暂时不稳定，请重试；填写内容已保留';}
+  finally{busy=false;button.disabled=false;button.textContent='提交反馈';}
+ });
+ return {isOpen:()=>panel.open};
+}

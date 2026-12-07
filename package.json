@@ -1,13 +1,14 @@
 {
   "name": "math-strike",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "node server/index.mjs",
     "build": "tsc --noEmit && vite build",
     "start": "NODE_ENV=production node server/index.mjs",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "feedback:report": "node scripts/feedback-report.mjs"
   },
   "dependencies": {
     "phaser": "^3.90.0",
