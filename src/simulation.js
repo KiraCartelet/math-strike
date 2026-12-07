@@ -1,4 +1,4 @@
-import {hasHex,initHexMode,hexUltimate,hexOutput,hexSpeed,hexCooldown,hexGate,hexTick,hexAbsorb,hexLethal,hexDamage,hexHeal,hexOnHit} from './hexes.js';
+import {hasHex,initHexMode,hexUltimate,hexOutput,addCritChance,hexCooldown,hexGate,hexTick,hexAbsorb,hexLethal,hexDamage,hexHeal,hexOnHit} from './hexes.js';
 export const isEndless=mode=>mode==='endless'||mode==='hex';
 export const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 export function player(id,index=0){return {id,x:index?310:170,y:665,hp:100,maxHp:100,damage:10,rate:3,crew:1,shield:0,hurtCooldown:0,shot:0,fireInterval:1/3,kills:0,evolution:1,powerTime:0,spreadTime:0,barrierTime:0,barrier:0,lifesteal:0,healBudget:0,endless:false,damageGrowth:0,rateGrowth:0,damageCap:200,rateCap:12,critChance:0,critDamage:1.5,critDamageCap:2.5,critDamageGrowth:0,critFxCooldown:0,weapon:'rifle',weaponLevels:{rifle:1,missile:0,rail:0},masteryCooldown:0,switchTime:0};}
@@ -64,7 +64,7 @@ export function rollGate(s,rng=Math.random){
  if(breakthrough){const a=pick(breakthroughTypes,rng).kind;kinds=[a,pick(breakthroughTypes.filter(t=>t.kind!==a),rng).kind];}
  else if(first){kinds=rng()<.5?['crew','damage']:['damage','crew'];}
  else{
-  const available=gateTypes.filter(t=>t.kind!=='critChance'||s.players.some(p=>(p.critChance||0)<1));
+  const available=gateTypes.filter(t=>t.kind!=='critChance'||s.players.some(p=>(p.critChance||0)<1||hasHex(p,'jewel')));
   const a=pick(available,rng).kind;
   let b=pick(available.filter(t=>t.kind!==a),rng).kind;
   if(['shield','rate','lifesteal','critDamage'].includes(a)&&['shield','rate','lifesteal','critDamage'].includes(b))b=pick(['crew','damage'],rng);
@@ -114,13 +114,13 @@ export function weaponPickupPreview(p,id){
 }
 export function volleyRows(crew){return clamp(1+Math.ceil(Math.max(0,crew-15)/16),1,6);}
 // Aggregate excessive visual fire into projectile damage while preserving theoretical DPS.
-export function firingRate(p){return Math.min(20,p.rate*hexSpeed(p)*weaponFor(p).rate,160/combatColumns(p));}
+export function firingRate(p){return Math.min(20,p.rate*weaponFor(p).rate,160/combatColumns(p));}
 // Merge simultaneous rows before lowering cadence; preserve the same total damage budget.
 export function firingRows(p){return Math.max(1,Math.min(volleyRows(p.crew),Math.floor(160/(combatColumns(p)*firingRate(p))+1e-9)));}
 export const outputMultiplier=p=>hexOutput(p)*(p.switchTime>0?1.2:1);
 export function fireVolley(p){
  const base=volleyColumns(p.crew),count=combatColumns(p),rows=firingRows(p),spread=p.spreadTime>0,powered=p.powerTime>0,w=weaponFor(p);
- const total=Math.min(1e100,p.damage*squadPower(p)*defenseMultiplier(p)*outputMultiplier(p)*(powered?1.5:1)*(p.rate*hexSpeed(p)*w.rateBonus/firingRate(p))*w.power);
+ const total=Math.min(1e100,p.damage*squadPower(p)*defenseMultiplier(p)*outputMultiplier(p)*(powered?1.5:1)*(p.rate*w.rateBonus/firingRate(p))*w.power);
  return Array.from({length:count*rows},(_,index)=>{
   const row=Math.floor(index/count),j=index%count,side=(count-base)/2,wing=j<side||j>=side+base;
   const distance=j<side?side-j:j-side-base+1,wingPower=distance<=w.wingPairs?.04:.075;
@@ -136,7 +136,7 @@ export function rollWeaponChoice(s,rng=Math.random){
  return {id:++s.serial,y:150,options,picked:[]};
 }
 export const railDamageMultiplier=hits=>Math.max(.8,1-.1*hits);
-export function weaponDps(p){const w=weaponFor(p);return Math.min(1e100,p.damage*squadPower(p)*defenseMultiplier(p)*outputMultiplier(p)*p.rate*hexSpeed(p)*w.rateBonus*w.power*(p.powerTime>0?1.5:1));}
+export function weaponDps(p){const w=weaponFor(p);return Math.min(1e100,p.damage*squadPower(p)*defenseMultiplier(p)*outputMultiplier(p)*p.rate*w.rateBonus*w.power*(p.powerTime>0?1.5:1));}
 function masteryStep(s,p,dt){
  if(p.hp<=0)return;
  p.masteryCooldown=Math.max(0,(p.masteryCooldown||0)-dt);
@@ -195,7 +195,7 @@ export function applyBuff(p,buff){
  const {kind}=buff,factor=hasHex(p,'echo')&&['damageCap','rateCap','critDamageCap'].includes(kind)?1.5:1,value=buff.value*factor;
  const label=factor>1?breakthroughLabel(kind,value)+' · 回响×1.5':buff.label;
  const before=p[kind];
- if(kind==='critChance'){p.critChance=clamp(p.critChance+value/100,0,1);return p.critChance===before?'暴击率已达100%':`暴击率 +${percent(p.critChance-before)}`;}
+ if(kind==='critChance'){const oldDamage=p.critDamage,overflow=addCritChance(p,value/100),label=p.critChance===before?'暴击率已达100%':`暴击率 +${percent(p.critChance-before)}`;return overflow>0?`${label} · 溢出转暴伤 +${percent(overflow)}${p.critDamage-oldDamage+1e-8<overflow?'（超出上限部分已储存）':''}`:label;}
  if(kind==='critDamage'){growCritDamage(p,value);return p.critDamage===before?(p.endless?'暴伤成长已储存 · 突破后生效':'暴伤已达当前上限'):`暴击伤害 +${percent(p.critDamage-before)}`;}
  if(kind==='critDamageCap'){const old=p.critDamage;p.critDamageCap=Math.min(1e100,p.critDamageCap+value);p.critDamage=Math.min(p.critDamageCap,p.critDamage+.1*factor);const bank=p.critDamageGrowth;p.critDamageGrowth=0;if(bank>0)growCritDamage(p,bank);return `${label} · 暴伤 +${percent(p.critDamage-old)}`;}
  const bonusStat=kind==='damageCap'?'damage':kind==='rateCap'?'rate':null;
@@ -231,6 +231,7 @@ export function applyBuff(p,buff){
 // Preview the same calculation used on pickup, against this client's own player.
 export function buffPreview(p,buff){
  if(buff.negative)return {label:'负面效果已移除',detail:'属性保持不变'};
+ if(buff.kind==='critChance'&&hasHex(p,'jewel')&&p.critChance+buff.value/100>1){const next={...p};const message=applyBuff(next,buff);return {label:buff.label,detail:`${message} · 暴伤 ${percent(p.critDamage)}→${percent(next.critDamage)}`};}
  const shownLabel=buff.kind==='critDamage'?growthLabel(buff.kind,buff.value):hasHex(p||{},'echo')&&['damageCap','rateCap','critDamageCap'].includes(buff.kind)?breakthroughLabel(buff.kind,buff.value*1.5)+' · 回响×1.5':buff.label;
  if(['critChance','critDamage','critDamageCap'].includes(buff.kind)){const next={...p};applyBuff(next,buff);const stat=buff.kind==='critDamageCap'?'critDamage':buff.kind,delta=next[stat]-p[stat];return {label:shownLabel,detail:delta>0?`实际 +${percent(delta)} · ${percent(p[stat])}→${percent(next[stat])}`:stat==='critChance'?'暴击率已达100%':p.endless?'暴伤已满 · 先突破':'已达暴伤上限'};}
  if(hasHex(p||{},'compound')&&buff.kind==='crew')return {label:`队友 +${buff.value+1}`,detail:'复利引擎 +1人'};
