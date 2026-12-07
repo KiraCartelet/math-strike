@@ -13,3 +13,6 @@ test('写入失败不报成功，恢复后可重试保存',async t=>{const a=awa
 
 
 test('开局网络失败后，结算可按客户端时长恢复注册并保存',async t=>{const a=await app(t);const response=await a.post('run',{board:'solo-endless',stage:1,elapsed:180});assert.equal(response.status,201);const {token}=await response.json();assert.equal((await a.post('submit',{token,nickname:'断线后重连',score:500,time:180,weapon:'rifle',crew:1})).status,201);await a.restart();assert.equal((await a.get()).entries[0].nickname,'断线后重连');assert.equal((await a.post('run',{board:'solo-endless',stage:1,elapsed:-1})).status,400);assert.equal((await a.post('run',{board:'solo-endless',stage:1,elapsed:86401})).status,400);});
+
+
+test('单人海克斯独立分榜，拒绝双人海克斯榜单，重启保留记录',async t=>{const a=await app(t),body=await a.run('solo-hex');assert.equal((await a.post('submit',body)).status,201);await a.restart();assert.equal((await a.get('solo-hex')).entries.length,1);assert.equal((await a.get()).entries.length,0);assert.equal((await a.post('run',{board:'coop-hex',stage:1})).status,400);});

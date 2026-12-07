@@ -10,7 +10,7 @@ export function normalizeFeedback(body){
  if(body.nickname!==undefined&&(typeof body.nickname!=='string'||body.nickname.length>30))throw Error('昵称最多30字');
  const raw=body.context&&typeof body.context==='object'?body.context:{};
  return {id:body.requestId.toLowerCase(),category:body.category,nickname:text(body.nickname,30),message:body.message.trim(),version:text(body.version,30),
-  context:{mode:['menu','campaign','endless'].includes(raw.mode)?raw.mode:'menu',online:raw.online===true,time:Number.isFinite(raw.time)?Math.max(0,Math.min(604800,Math.round(raw.time))):0,
+  context:{mode:['menu','campaign','endless','hex'].includes(raw.mode)?raw.mode:'menu',online:raw.online===true,time:Number.isFinite(raw.time)?Math.max(0,Math.min(604800,Math.round(raw.time))):0,
    stage:Number.isFinite(raw.stage)?Math.max(1,Math.min(10000,Math.round(raw.stage))):1,weapon:['rifle','missile','rail'].includes(raw.weapon)?raw.weapon:'rifle'}};
 }
 export async function readFeedback(file){

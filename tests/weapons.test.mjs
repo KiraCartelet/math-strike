@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {presentation} from '../src/network.js';
-import {createState,step,fireVolley,combatColumns,volleyRows,firingRate,squadPower,weaponTypes,equipWeapon,rollWeaponChoice,advanceState,defenseMultiplier,weaponFor,weaponLevel,weaponPickupPreview,firingRows,railDamageMultiplier,weaponDps} from '../src/simulation.js';
+import {createState,step,fireVolley,outputMultiplier,combatColumns,volleyRows,firingRate,squadPower,weaponTypes,equipWeapon,rollWeaponChoice,advanceState,defenseMultiplier,weaponFor,weaponLevel,weaponPickupPreview,firingRows,railDamageMultiplier,weaponDps} from '../src/simulation.js';
 const quiet=(ids=['solo'])=>{const s=createState(ids,1,'endless');s.spawn=s.gate=s.itemTimer=s.weaponTimer=99999;s.players.forEach(p=>{p.shot=99999;p.masteryCooldown=99999;});return s;};
 const enemy=(id,x,y,hp=100,r=5)=>({id,x,y,hp,maxHp:hp,r,speed:0,boss:false,fire:999});
 test('列数封顶后随人数增加行数，超高人数仍增加输出且发射预算有界',()=>{
@@ -16,7 +16,7 @@ test('三种武器的主目标预算、散射与限时强化不会随弹幕行�
  for(const w of weaponTypes)for(const crew of [1,15,16,80,10000]){
   const p=createState(['solo'],1,'endless').players[0];Object.assign(p,{crew,rate:50,shield:.5,spreadTime:8,powerTime:8});if(w.id!=='rifle')equipWeapon(p,w.id);
   const bullets=fireVolley(p),dps=bullets.reduce((n,b)=>n+b.damage,0)*firingRate(p);
-  assert.ok(Math.abs(dps/(p.damage*squadPower(p)*defenseMultiplier(p)*p.rate*w.power*1.15*1.5)-1)<1e-10);
+  assert.ok(Math.abs(dps/(p.damage*squadPower(p)*defenseMultiplier(p)*p.rate*w.power*outputMultiplier(p)*1.15*1.5)-1)<1e-10);
   assert.ok(bullets.every(b=>b.weapon===w.id&&b.speed===w.speed));
  }
 });
@@ -35,11 +35,11 @@ test('同一穿透弹不能每帧重复伤害同一敌人，快速子弹用扫�
  const s=quiet();s.enemies=[enemy(101,170,550,1000,20)];s.bullets=[{x:170,y:570,owner:'solo',weapon:'rail',speed:100,damage:50}];step(s,.05);assert.equal(s.enemies[0].hp,950);step(s,.05);assert.equal(s.enemies[0].hp,950);
  const fast=quiet();fast.enemies=[enemy(102,170,550,100)];fast.bullets=[{x:170,y:650,owner:'solo',weapon:'rifle',speed:2000,damage:20}];step(fast,.1);assert.equal(fast.enemies[0].hp,80);
 });
-test('首次12秒生成武器二选一，之后每18秒出现；每人都有升级当前与切换选项',()=>{
+test('首次60秒生成武器二选一，之后每60秒出现；每人都有升级当前与切换选项',()=>{
  const s=quiet(['a','b']);s.players[1].weapon='rail';s.players[1].weaponLevels.rail=1;s.weaponTimer=.01;step(s,.01);assert.equal(s.weaponChoices.length,1);
  const c=s.weaponChoices[0];for(const p of s.players){const pair=Object.values(c.options[p.id]);assert.equal(new Set(pair).size,2);assert.ok(pair.includes(p.weapon));}
- assert.equal(s.items.some(i=>i.kind==='weapon'),false);assert.equal(s.weaponTimer,18);
- const first=createState();first.time=11.9;first.weaponTimer=.1;step(first,.1);assert.equal(first.weaponChoices.length,1);
+ assert.equal(s.items.some(i=>i.kind==='weapon'),false);assert.equal(s.weaponTimer,60);
+ const first=createState();assert.equal(first.weaponTimer,60);first.time=59.9;first.weaponTimer=.1;step(first,.1);assert.equal(first.weaponChoices.length,1);
 });
 test('同一武器选择每个队友独立获得一次，切换不升级，选当前武器升一级',()=>{
  const s=quiet(['a','b']);s.players.forEach(p=>{p.x=100;p.y=450;});

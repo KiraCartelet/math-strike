@@ -1,6 +1,8 @@
+import {hasHex,initHexMode,hexUltimate,hexOutput,hexCooldown,hexGate,hexTick,hexAbsorb,hexLethal,hexDamage,hexHeal,hexOnHit} from './hexes.js';
+export const isEndless=mode=>mode==='endless'||mode==='hex';
 export const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
-export function player(id,index=0){return {id,x:index?310:170,y:665,hp:100,maxHp:100,damage:10,rate:3,crew:1,shield:0,hurtCooldown:0,shot:0,fireInterval:1/3,kills:0,evolution:1,powerTime:0,spreadTime:0,barrierTime:0,barrier:0,lifesteal:0,healBudget:0,endless:false,damageGrowth:0,rateGrowth:0,damageCap:200,rateCap:12,weapon:'rifle',weaponLevels:{rifle:1,missile:0,rail:0},masteryCooldown:0};}
-export function createState(ids=['solo'],stage=1,mode='campaign'){return {mode,nextBoss:mode==='endless'?60:40,bossKills:0,stage,time:0,status:'playing',players:ids.map((id,i)=>({...player(id,i),endless:mode==='endless',damageCap:mode==='endless'?40:200,rateCap:mode==='endless'?6:12})),enemies:[],bullets:[],gates:[],effects:[],score:0,spawn:0,gate:1,serial:0,gateCount:0,penaltyCount:0,items:[],itemTimer:7,lastItemKind:null,bossSpawned:false,weaponTimer:12,weaponChoices:[]};}
+export function player(id,index=0){return {id,x:index?310:170,y:665,hp:100,maxHp:100,damage:10,rate:3,crew:1,shield:0,hurtCooldown:0,shot:0,fireInterval:1/3,kills:0,evolution:1,powerTime:0,spreadTime:0,barrierTime:0,barrier:0,lifesteal:0,healBudget:0,endless:false,damageGrowth:0,rateGrowth:0,damageCap:200,rateCap:12,weapon:'rifle',weaponLevels:{rifle:1,missile:0,rail:0},masteryCooldown:0,switchTime:0};}
+export function createState(ids=['solo'],stage=1,mode='campaign'){if(mode==='hex'&&ids.length!==1)throw new Error('海克斯无尽暂仅支持单人');const s={mode,nextBoss:isEndless(mode)?60:40,bossKills:0,stage,time:0,status:'playing',players:ids.map((id,i)=>({...player(id,i),endless:isEndless(mode),damageCap:isEndless(mode)?40:200,rateCap:isEndless(mode)?6:12})),enemies:[],bullets:[],gates:[],effects:[],score:0,spawn:0,gate:1,serial:0,gateCount:0,penaltyCount:0,items:[],itemTimer:7,lastItemKind:null,bossSpawned:false,weaponTimer:60,weaponChoices:[]};if(mode==='hex')initHexMode(s);return s;}
 // 继承额外成长的30%；人数向上取整保留骨干，小队总开局输出最多为初始值5.5倍。
 export function carryStats(p){
  const crew=1+Math.min(4,Math.ceil(Math.max(0,p.crew-1)*.3));
@@ -20,6 +22,7 @@ export function carryStats(p){
 export function advanceState(previous){
  const won=previous.status==='won';
  const next=createState(previous.players.map(p=>p.id),won?previous.stage+1:1,previous.mode);
+ if(won)next.weaponTimer=previous.weaponTimer;
  if(won)next.players.forEach(p=>Object.assign(p,carryStats(previous.players.find(old=>old.id===p.id)),{weapon:previous.players.find(old=>old.id===p.id).weapon||'rifle',weaponLevels:{...previous.players.find(old=>old.id===p.id).weaponLevels}}));
  return next;
 }
@@ -40,7 +43,7 @@ export function rollBuff(kind,negative=false,rng=Math.random,mode='campaign'){
  if(!type)throw new Error('Unknown buff kind');
  if(kind==='damageCap'||kind==='rateCap'){if(negative)throw new Error('Unsupported penalty');const value=kind==='damageCap'?20:1.5;return {...type,value,negative:false,label:`${kind==='damageCap'?'伤害':'攻速'}上限 +${value}`};}
  if(negative&&!['damage','rate'].includes(kind))throw new Error('Unsupported penalty');
- if(mode==='endless'&&!negative&&['damage','rate'].includes(kind)){
+ if(isEndless(mode)&&!negative&&['damage','rate'].includes(kind)){
   const grade=20+Math.min(80,Math.floor(rng()*81));
   const value=kind==='damage'?1+(15+(grade-20)*50/80)/100:15+(grade-20)*35/80;
   return {...type,value,negative:false,label:growthLabel(kind,value)};
@@ -49,14 +52,14 @@ export function rollBuff(kind,negative=false,rng=Math.random,mode='campaign'){
   crew:[1,2,2,3],damage:[1.15,1.25,1.35,1.35,1.5,1.65],
   lifesteal:[1,1,2,2,3],rate:[15,20,25,30,40,50],shield:[8,12,12,16,20],
  }[kind],rng);
- const label=mode==='endless'&&!negative&&['damage','rate'].includes(kind)?growthLabel(kind,value):negative?`${kind==='damage'?'伤害':'攻速'} −${value}%`:
+ const label=isEndless(mode)&&!negative&&['damage','rate'].includes(kind)?growthLabel(kind,value):negative?`${kind==='damage'?'伤害':'攻速'} −${value}%`:
   kind==='crew'?`队友 +${value}`:kind==='damage'?`伤害 ×${value}`:
   kind==='lifesteal'?`吸血 +${value}%`:kind==='rate'?`攻速 +${value}%`:`减伤 +${value}%`;
  return {...type,value,negative,label,...(negative?{symbol:'−',color:0xff7d95}:{})};
 }
 export function rollGate(s,rng=Math.random){
  const first=s.gateCount===0;
- const breakthrough=s.mode==='endless'&&s.time>=30&&(s.gateCount+1)%5===0;
+ const breakthrough=isEndless(s.mode)&&s.time>=30&&(s.gateCount+1)%5===0;
  // 每关至多一次负收益，先获得至少三次成长机会，Boss前恢复正收益。
  const negative=!breakthrough&&s.time>=18&&s.time<=30&&s.gateCount>=3&&s.penaltyCount===0&&rng()<.22;
  let kinds;
@@ -95,16 +98,17 @@ export const weaponTypes=[
 ];
 export function weaponLevel(p,id=p.weapon||'rifle'){return clamp(Math.floor(p.weaponLevels?.[id]??(id===(p.weapon||'rifle')?1:0)),0,3);}
 export function weaponFor(p){
- const w=weaponTypes.find(w=>w.id===p.weapon)||weaponTypes[0],level=Math.max(1,weaponLevel(p,w.id)),up=level-1;
- const radius=75+20*up,pierce=3+up,wingPairs=w.id==='rifle'?up:0;
+ const w=weaponTypes.find(w=>w.id===p.weapon)||weaponTypes[0],level=Math.max(1,weaponLevel(p,w.id)),up=level-1,evolved=hexUltimate(p,w.id);
+ const radius=(75+20*up)*(w.id==='missile'&&hexUltimate(p,w.id)?1.25:1),pierce=3+up+(w.id==='rail'&&hexUltimate(p,w.id)?2:0),wingPairs=w.id==='rifle'?up:0;
  const detail=w.id==='rail'?`贯穿${pierce}目标`:w.id==='missile'?`爆炸半径${radius}`:wingPairs?`侧翼弹道 +${wingPairs*2}发`:'均衡连射';
- return {...w,level,radius,pierce,wingPairs,rateBonus:1+.04*up,rate:w.rate*(1+.04*up),power:w.power*(1+.05*up),detail,
-  mastery:level===3?({rifle:'狙击最高生命 · 4秒',missile:'处决最前敌人 · 8秒',rail:'密集纵列扫射 · 5秒'}[w.id]||''):'满级解锁专属技能',
+ return {...w,name:evolved?({rifle:'终极步枪',missile:'终极导弹',rail:'终极轨道枪'}[w.id]||w.name):w.name,level,radius,pierce,wingPairs,rateBonus:1+.04*up,rate:w.rate*(1+.04*up),power:w.power*(1+.05*up),detail,
+  mastery:level===3?`${(evolved?{rifle:'双重狙击',missile:'双重处决',rail:'宽域扫列'}:{rifle:'狙击最高生命',missile:'处决最前敌人',rail:'密集纵列扫射'})[w.id]} · ${hexCooldown(p,({rifle:4,missile:8,rail:5})[w.id]||4)}秒`:'满级解锁专属技能',
   bonus:up?`武器攻击 +${up*5}% · 攻速 +${up*4}%`:'重复拾取升至 LV.2'};
 }
 export function equipWeapon(p,id){
  if(!weaponTypes.some(w=>w.id===id))throw new Error('Unknown weapon');
- const level=p.weapon===id?Math.min(3,weaponLevel(p,id)+1):Math.max(1,weaponLevel(p,id));p.weaponLevels={...p.weaponLevels,[id]:level};p.weapon=id;p.shot=0;
+ const switched=p.weapon!==id;
+ const level=p.weapon===id?Math.min(3,weaponLevel(p,id)+1):Math.max(1,weaponLevel(p,id));p.weaponLevels={...p.weaponLevels,[id]:level};p.weapon=id;p.shot=0;if(switched){p.damage=Math.max(p.damage,Math.min(p.damageCap,p.damage*1.02));p.rate=Math.max(p.rate,Math.min(p.rateCap,p.rate*1.02));p.switchTime=15;}
 }
 export function weaponPickupPreview(p,id){
  const before=weaponLevel(p,id),next={...p};equipWeapon(next,id);const w=weaponFor(next);
@@ -115,9 +119,10 @@ export function volleyRows(crew){return clamp(1+Math.ceil(Math.max(0,crew-15)/16
 export function firingRate(p){return Math.min(20,p.rate*weaponFor(p).rate,160/combatColumns(p));}
 // Merge simultaneous rows before lowering cadence; preserve the same total damage budget.
 export function firingRows(p){return Math.max(1,Math.min(volleyRows(p.crew),Math.floor(160/(combatColumns(p)*firingRate(p))+1e-9)));}
+export const outputMultiplier=p=>hexOutput(p)*(p.switchTime>0?1.2:1);
 export function fireVolley(p){
  const base=volleyColumns(p.crew),count=combatColumns(p),rows=firingRows(p),spread=p.spreadTime>0,powered=p.powerTime>0,w=weaponFor(p);
- const total=Math.min(1e100,p.damage*squadPower(p)*defenseMultiplier(p)*(powered?1.5:1)*(p.rate*w.rateBonus/firingRate(p))*w.power);
+ const total=Math.min(1e100,p.damage*squadPower(p)*defenseMultiplier(p)*outputMultiplier(p)*(powered?1.5:1)*(p.rate*w.rateBonus/firingRate(p))*w.power);
  return Array.from({length:count*rows},(_,index)=>{
   const row=Math.floor(index/count),j=index%count,side=(count-base)/2,wing=j<side||j>=side+base;
   const distance=j<side?side-j:j-side-base+1,wingPower=distance<=w.wingPairs?.04:.075;
@@ -133,7 +138,7 @@ export function rollWeaponChoice(s,rng=Math.random){
  return {id:++s.serial,y:150,options,picked:[]};
 }
 export const railDamageMultiplier=hits=>Math.max(.8,1-.1*hits);
-export function weaponDps(p){const w=weaponFor(p);return Math.min(1e100,p.damage*squadPower(p)*defenseMultiplier(p)*p.rate*w.rateBonus*w.power*(p.powerTime>0?1.5:1));}
+export function weaponDps(p){const w=weaponFor(p);return Math.min(1e100,p.damage*squadPower(p)*defenseMultiplier(p)*outputMultiplier(p)*p.rate*w.rateBonus*w.power*(p.powerTime>0?1.5:1));}
 function masteryStep(s,p,dt){
  if(p.hp<=0)return;
  p.masteryCooldown=Math.max(0,(p.masteryCooldown||0)-dt);
@@ -142,18 +147,19 @@ function masteryStep(s,p,dt){
  const damage=weaponDps(p),b={owner:p.id};
  if(p.weapon==='rifle'){
   const target=enemies.reduce((a,e)=>e.hp>a.hp?e:a);
-  dealHit(s,target,b,damage*1.8);p.masteryCooldown=4;
+  dealHit(s,target,b,damage*1.8);p.masteryCooldown=hexCooldown(p,4);
+  if(hexUltimate(p)){const second=enemies.filter(e=>e!==target&&e.hp>0).sort((a,b)=>b.hp-a.hp)[0];if(second){dealHit(s,second,b,damage*.9);s.effects.push({id:++s.serial,kind:'beam',x:p.x,y:p.y,toX:second.x,toY:second.y,color:0xd4a0ff,life:.3,maxLife:.3});}}
   s.effects.push({id:++s.serial,kind:'beam',x:p.x,y:p.y,toX:target.x,toY:target.y,color:0x50edbc,life:.3,maxLife:.3});
   fx(s,target.x,target.y-35,'精准狙击',0x50edbc);
  }else if(p.weapon==='missile'){
-  const target=enemies.reduce((a,e)=>e.y>a.y?e:a);
-  s.bullets.push({x:p.x,y:p.y-25,owner:p.id,weapon:'missile',speed:1200,damage:damage*4,radius:weaponFor(p).radius,targetId:target.id,finisher:true});
-  p.masteryCooldown=8;fx(s,target.x,target.y-35,target.boss?'重弹锁定':'处决锁定',0xffb36b);
+  const targets=[...enemies].sort((a,b)=>b.y-a.y).slice(0,hexUltimate(p)?2:1);
+  for(const target of targets){s.bullets.push({x:p.x,y:p.y-25,owner:p.id,weapon:'missile',speed:1200,damage:damage*4,radius:weaponFor(p).radius,targetId:target.id,finisher:true});fx(s,target.x,target.y-35,target.boss?'重弹锁定':'处决锁定',0xffb36b);}
+  p.masteryCooldown=hexCooldown(p,8);
  }else{
-  const count=x=>enemies.filter(e=>Math.abs(e.x-x)<=e.r+12).length;
+  const width=hexUltimate(p)?28:12;const count=x=>enemies.filter(e=>Math.abs(e.x-x)<=e.r+width).length;
   const target=enemies.reduce((a,e)=>count(e.x)>count(a.x)?e:a);
-  const targets=enemies.filter(e=>Math.abs(e.x-target.x)<=e.r+12).sort((a,b)=>b.y-a.y).slice(0,12);
-  targets.forEach((e,i)=>dealHit(s,e,b,damage*.75*railDamageMultiplier(i)));p.masteryCooldown=5;
+  const targets=enemies.filter(e=>Math.abs(e.x-target.x)<=e.r+width).sort((a,b)=>b.y-a.y).slice(0,12);
+  targets.forEach((e,i)=>dealHit(s,e,b,damage*.75*railDamageMultiplier(i)));p.masteryCooldown=hexCooldown(p,5);
   s.effects.push({id:++s.serial,kind:'beam',x:target.x,y:825,toX:target.x,toY:0,color:0x79dfff,life:.4,maxLife:.4});
   fx(s,target.x,350,'纵列扫射',0x79dfff);
  }
@@ -192,9 +198,9 @@ export function applyBuff(p,buff){
    if(stored>0)growStat(p,bonusStat,stored);
   }else if(negative){
    p[kind]=clamp(p[kind]*(1-value/100),kind==='damage'?6:2,p[kind+'Cap']);
-  }else growStat(p,kind,growthPoints(kind,value));
+  }else growStat(p,kind,growthPoints(kind,value)*(hasHex(p,'compound')?1.2:1));
  }else{
-  if(kind==='crew')p.crew=clamp(p.crew+value,1,p.endless?1e100:15);
+  if(kind==='crew')p.crew=clamp(p.crew+value+(hasHex(p,'compound')?1:0),1,p.endless?1e100:15);
   if(kind==='damage')p.damage=clamp(p.damage*(negative?1-value/100:value),6,200);
   if(kind==='rate')p.rate=clamp(p.rate*(1+(negative?-value:value)/100),2,12);
  }
@@ -211,10 +217,11 @@ export function applyBuff(p,buff){
   (negative?'已达属性下限':'强化已储存 · 突破上限生效'):`${kind==='damage'?'伤害':'攻速'} ${p[kind]>before?'+':'−'}${gainText(before,p[kind])}${kind==='rate'?'/秒':''}`;
  if(p.endless&&bonusStat)return `${buff.label} · ${bonusStat==='damage'?'伤害':'攻速'} +${gainText(beforeBonus,p[bonusStat])}${bonusStat==='rate'?'/秒':''}`;
  if(healthGain>0)return `减伤 +${Math.round((p.shield-before)*100)}% · 生命 +${healthGain} · 防线火力提升`;
- return before===p[kind]?'已达属性上限/下限':buff.label;
+ return before===p[kind]?'已达属性上限/下限':kind==='crew'&&hasHex(p,'compound')?`队友 +${p.crew-before}`:buff.label;
 }
 // Preview the same calculation used on pickup, against this client's own player.
 export function buffPreview(p,buff){
+ if(hasHex(p||{},'compound')&&buff.kind==='crew')return {label:`队友 +${buff.value+1}`,detail:'复利引擎 +1人'};
  if(!p?.endless||!['damage','rate','damageCap','rateCap','shield'].includes(buff.kind))return {label:buff.label,detail:''};
  const next={...p};applyBuff(next,buff);
  if(buff.kind==='shield')return {label:`减伤 +${Math.round((next.shield-p.shield)*100)}%`,detail:next.shield>p.shield?`生命 +${next.maxHp-p.maxHp} · 火力 +${Math.round((defenseMultiplier(next)-defenseMultiplier(p))*100)}%`:'减伤已满'};
@@ -232,9 +239,9 @@ export function buffPreview(p,buff){
 // 固定时间曲线：玩家拿到强力增益后仍能享受优势，敌人不会按当前战力追涨。
 export function difficulty(stage,time,playerCount=1,mode='campaign'){
  const progress=clamp((time-6)/34,0,1);
- const n=mode==='endless'?Math.max(0,time/60):Math.max(0,stage-1);
+ const n=isEndless(mode)?Math.max(0,time/60):Math.max(0,stage-1);
  // Preserve the first four minutes; use a linear tail instead of endless exponential HP growth.
- const growth=mode==='endless'?Math.min(1e90,1.7**Math.min(4,n)*(1+.22*Math.max(0,n-4))*(1+.08*Math.max(0,n-2))):1;
+ const growth=isEndless(mode)?Math.min(1e90,1.7**Math.min(4,n)*(1+.22*Math.max(0,n-4))*(1+.08*Math.max(0,n-2))):1;
  const level=1+.28*n+.025*n*n;
  const team=1+Math.max(0,playerCount-1)*.3;
  const arsenal=1+.04*Math.min(n,8)*progress;
@@ -245,19 +252,20 @@ export function difficulty(stage,time,playerCount=1,mode='campaign'){
   eliteSpeed:40+25*progress+Math.min(30,n*3),
   spawnInterval:Math.max(.18,(1.7-1.05*progress)/((1+Math.max(0,playerCount-1)*.25)*(1+Math.min(1.25,n*.13))*(1+.12*progress))),
   eliteChance:time<Math.max(5,12-n*1.5)?0:Math.min(.6,.08+.035*n+.24*clamp((time-12)/28,0,1)),
-  damageScale:mode==='endless'?1+.12*n+.65*Math.log1p(n):1+n*.1,
+  damageScale:isEndless(mode)?1+.12*n+.65*Math.log1p(n):1+n*.1,
   bossHp:Math.round(918*growth*(1+.4*n+.035*n*n)*(1+.04*Math.min(n,8))*(1+Math.max(0,playerCount-1)*.65)),
   bossShots:5+2*Math.min(2,Math.floor(n/2)),
   bossInterval:Math.max(.7,(1.9-n*.1-clamp((time-40)/40,0,1)*.6)*.92),
-  eliteShoots:mode==='endless'?time>=120:stage>=3,
+  eliteShoots:isEndless(mode)?time>=120:stage>=3,
   eliteInterval:Math.max(1.4,(3-n*.12)*.94),
  };
 }
 function absorbDamage(p,damage){
+ if(p.hp<=0||p.hex?.immune>0)return;
  const incoming=damage*(1-p.shield);
  const absorbed=Math.min(p.barrierTime>0?p.barrier:0,incoming);
  p.barrier=Math.max(0,p.barrier-absorbed);
- p.hp=Math.max(0,p.hp-(incoming-absorbed));
+ p.hp=Math.max(0,p.hp-hexAbsorb(p,incoming-absorbed));hexLethal(p);
 }
 function hurt(p,damage){
  if(p.hp<=0||p.hurtCooldown>0)return;
@@ -266,18 +274,18 @@ function hurt(p,damage){
 }
 function fx(s,x,y,text,color=0x50edbc){s.effects.push({id:++s.serial,x,y,text,color,life:1.2});}
 export function step(s,dt,inputs={}){
- if(s.status!=='playing')return;s.time+=dt;s.effects.forEach(e=>e.life-=dt);s.effects=s.effects.filter(e=>e.life>0);
- for(const p of s.players){p.healBudget=Math.min(p.maxHp*.08,(p.healBudget||0)+p.maxHp*.08*dt);p.hurtCooldown=Math.max(0,(p.hurtCooldown||0)-dt);p.powerTime=Math.max(0,p.powerTime-dt);p.spreadTime=Math.max(0,p.spreadTime-dt);p.barrierTime=Math.max(0,p.barrierTime-dt);if(p.barrierTime===0)p.barrier=0;if(p.hp<=0)continue;const i=inputs[p.id]||{};p.x=clamp(Number.isFinite(i.x)?i.x:p.x,53+(combatColumns(p)-1)*9,427-(combatColumns(p)-1)*9);p.y=clamp(Number.isFinite(i.y)?i.y:p.y,450,735-Math.ceil((Math.min(15,p.crew)-1)/5)*25);const interval=1/firingRate(p);if(p.fireInterval>0&&interval!==p.fireInterval)p.shot=Math.max(0,p.shot)*interval/p.fireInterval;p.fireInterval=interval;p.shot-=dt;if(p.shot<=0){p.shot+=interval;s.bullets.push(...fireVolley(p));}}
+ if(s.status!=='playing'||s.hexMode?.offers.length)return;s.time+=dt;hexTick(s,dt,{dps:weaponDps,hit:(p,e,n)=>dealHit(s,e,{owner:p.id,proc:true},n)});if(s.hexMode?.offers.length)return;s.effects.forEach(e=>e.life-=dt);s.effects=s.effects.filter(e=>e.life>0);
+ for(const p of s.players){p.switchTime=Math.max(0,(p.switchTime||0)-dt);p.healBudget=Math.min(p.maxHp*.08,(p.healBudget||0)+p.maxHp*.08*dt);p.hurtCooldown=Math.max(0,(p.hurtCooldown||0)-dt);p.powerTime=Math.max(0,p.powerTime-dt);p.spreadTime=Math.max(0,p.spreadTime-dt);p.barrierTime=Math.max(0,p.barrierTime-dt);if(p.barrierTime===0)p.barrier=0;if(p.hp<=0)continue;const i=inputs[p.id]||{};p.x=clamp(Number.isFinite(i.x)?i.x:p.x,53+(combatColumns(p)-1)*9,427-(combatColumns(p)-1)*9);p.y=clamp(Number.isFinite(i.y)?i.y:p.y,450,735-Math.ceil((Math.min(15,p.crew)-1)/5)*25);const interval=1/firingRate(p);if(p.fireInterval>0&&interval!==p.fireInterval)p.shot=Math.max(0,p.shot)*interval/p.fireInterval;p.fireInterval=interval;p.shot-=dt;if(p.shot<=0){p.shot+=interval;s.bullets.push(...fireVolley(p));}}
  const d=difficulty(s.stage,s.time,s.players.length,s.mode);
  s.spawn-=dt;
- if(s.spawn<=0&&(s.mode==='endless'||!s.bossSpawned)){
+ if(s.spawn<=0&&(isEndless(s.mode)||!s.bossSpawned)){
   s.spawn=d.spawnInterval;
   const elite=Math.random()<d.eliteChance;
   const hp=elite?d.eliteHp:d.normalHp;
   s.enemies.push({id:++s.serial,x:65+Math.random()*350,y:-35,hp,maxHp:hp,r:elite?23:15,speed:elite?d.eliteSpeed:d.normalSpeed,damage:(elite?25:16)*d.damageScale,boss:false,fire:2});
  }
  s.gate-=dt;
- if(s.gate<=0&&(s.mode==='endless'||!s.bossSpawned)){
+ if(s.gate<=0&&(isEndless(s.mode)||!s.bossSpawned)){
   s.gate=6;
   s.gates.push(rollGate(s));
  }
@@ -291,7 +299,7 @@ export function step(s,dt,inputs={}){
   }
  }
  s.weaponTimer-=dt;
- if(s.weaponTimer<=0){s.weaponTimer=18;s.weaponChoices.push(rollWeaponChoice(s));}
+ if(s.weaponTimer<=0){s.weaponTimer=60;s.weaponChoices.push(rollWeaponChoice(s));}
  for(const choice of s.weaponChoices){
   choice.y+=115*dt;
   for(const p of s.players){
@@ -309,13 +317,13 @@ export function step(s,dt,inputs={}){
  }
  s.items=s.items.filter(item=>item.y<850);
  if(s.time>=s.nextBoss){
-  s.nextBoss=s.mode==='endless'?s.nextBoss+60:Infinity;
+  s.nextBoss=isEndless(s.mode)?s.nextBoss+60:Infinity;
   s.bossSpawned=true;
   s.enemies.push({id:++s.serial,x:240,y:-70,hp:d.bossHp,maxHp:d.bossHp,r:48,speed:38,damage:32*d.damageScale,boss:true,fire:1.8});
-  fx(s,240,300,`警告 · ${s.mode==='endless'?Math.floor(s.time/60)+' 分钟 ':''}BOSS 来袭`,0xff6a88);
+  fx(s,240,300,`警告 · ${isEndless(s.mode)?Math.floor(s.time/60)+' 分钟 ':''}BOSS 来袭`,0xff6a88);
  }
- for(const g of s.gates){g.y+=112*dt;for(const p of s.players){if(p.hp>0&&Math.abs(g.y-p.y)<30){const t=p.x<240?g.left:g.right;const previousColumns=volleyColumns(p.crew),previousRows=volleyRows(p.crew);const message=applyBuff(p,t);fx(s,p.x,p.y-65,message,t.color);if(volleyColumns(p.crew)>previousColumns||volleyRows(p.crew)>previousRows)fx(s,p.x,p.y-100,`弹幕扩展 · ${combatColumns(p)}列×${volleyRows(p.crew)}行`,0x50edbc);g.y=1000;break;}}}s.gates=s.gates.filter(g=>g.y<850);
- for(const e of s.enemies){e.y+=e.boss&&e.y>=170?0:e.speed*dt;if(e.boss){e.x=240+Math.sin(s.time*1.3)*125;e.fire-=dt;if(e.fire<=0){e.fire=d.bossInterval;const spread=(d.bossShots-1)/2;for(let j=-spread;j<=spread;j++)s.bullets.push({x:e.x,y:e.y+30,v:180+Math.min(60,(s.stage-1)*8),vx:j*(d.bossShots===5?55:40),owner:'enemy',damage:15*d.damageScale});}}else if(d.eliteShoots&&e.r>20&&e.y>50&&e.y<430){e.fire-=dt;if(e.fire<=0){e.fire=d.eliteInterval;const target=s.players.find(p=>p.hp>0);if(target)s.bullets.push({x:e.x,y:e.y+20,v:175,vx:clamp((target.x-e.x)*.3,-85,85),owner:'enemy',damage:12*d.damageScale});}}for(const p of s.players){if(p.hp>0&&Math.hypot(e.x-p.x,e.y-p.y)<e.r+18){if(!(p.hurtCooldown>0)){hurt(p,e.damage??(e.boss?24:10));fx(s,p.x,p.y-40,'受到伤害',0xff6a88);}if(!e.boss)e.hp=0;}}if(e.y>825){e.hp=0;for(const p of s.players)absorbDamage(p,(e.r>20?24:14)*d.damageScale);}}
+ for(const g of s.gates){g.y+=112*dt;for(const p of s.players){if(p.hp>0&&Math.abs(g.y-p.y)<30){const t=p.x<240?g.left:g.right;const previousColumns=volleyColumns(p.crew),previousRows=volleyRows(p.crew);const message=applyBuff(p,t);hexGate(p,t);fx(s,p.x,p.y-65,message,t.color);if(volleyColumns(p.crew)>previousColumns||volleyRows(p.crew)>previousRows)fx(s,p.x,p.y-100,`弹幕扩展 · ${combatColumns(p)}列×${volleyRows(p.crew)}行`,0x50edbc);g.y=1000;break;}}}s.gates=s.gates.filter(g=>g.y<850);
+ for(const e of s.enemies){if(e.hp<=0)continue;e.y+=e.boss&&e.y>=170?0:e.speed*dt;if(e.boss){e.x=240+Math.sin(s.time*1.3)*125;e.fire-=dt;if(e.fire<=0){e.fire=d.bossInterval;const spread=(d.bossShots-1)/2;for(let j=-spread;j<=spread;j++)s.bullets.push({x:e.x,y:e.y+30,v:180+Math.min(60,(s.stage-1)*8),vx:j*(d.bossShots===5?55:40),owner:'enemy',damage:15*d.damageScale});}}else if(d.eliteShoots&&e.r>20&&e.y>50&&e.y<430){e.fire-=dt;if(e.fire<=0){e.fire=d.eliteInterval;const target=s.players.find(p=>p.hp>0);if(target)s.bullets.push({x:e.x,y:e.y+20,v:175,vx:clamp((target.x-e.x)*.3,-85,85),owner:'enemy',damage:12*d.damageScale});}}for(const p of s.players){if(p.hp>0&&Math.hypot(e.x-p.x,e.y-p.y)<e.r+18){if(!(p.hurtCooldown>0)){hurt(p,e.damage??(e.boss?24:10));fx(s,p.x,p.y-40,'受到伤害',0xff6a88);}if(!e.boss)e.hp=0;}}if(e.y>825){e.hp=0;for(const p of s.players)absorbDamage(p,(e.r>20?24:14)*d.damageScale);}}
  for(const p of s.players)masteryStep(s,p,dt);
  for(const b of s.bullets){
   if(b.dead)continue;
@@ -341,13 +349,13 @@ export function step(s,dt,inputs={}){
    }
   }
  }
- s.bullets=s.bullets.filter(b=>!b.dead&&b.y>-60&&b.y<850&&b.x>0&&b.x<480);s.enemies=s.enemies.filter(e=>e.hp>0);if(s.effects.length>80)s.effects=s.effects.slice(-80);if(s.players.every(p=>p.hp<=0))s.status='lost';
+ s.bullets=s.bullets.filter(b=>!b.dead&&b.y>-60&&b.y<850&&b.x>0&&b.x<480);s.enemies=s.enemies.filter(e=>e.hp>0);if(s.effects.length>80)s.effects=s.effects.slice(-80);if(s.players.every(p=>p.hp<=0&&!p.hex?.reviveDelay))s.status='lost';
 }
 
 function segmentDistanceSquared(px,py,ax,ay,bx,by){const dx=bx-ax,dy=by-ay,len=dx*dx+dy*dy;const t=len?clamp(((px-ax)*dx+(py-ay)*dy)/len,0,1):0;return (px-ax-t*dx)**2+(py-ay-t*dy)**2;}
 function dealHit(s,e,b,damage){
- if(e.hp<=0)return;const dealt=Math.min(e.hp,damage);e.hp-=damage;
- const p=s.players.find(p=>p.id===b.owner);
- if(p&&p.hp>0){const heal=Math.min(dealt*p.lifesteal,p.healBudget,Math.max(0,p.maxHp-p.hp));p.hp+=heal;p.healBudget-=heal;}
- if(e.hp<=0){s.score+=e.boss?1000:50;if(p)p.kills++;fx(s,e.x,e.y,e.boss?'BOSS 击破':'+50',e.boss?0xffcc71:0x50edbc);if(e.boss){s.bossKills++;if(s.mode!=='endless')s.status='won';}}
+ if(e.hp<=0)return;const p=s.players.find(p=>p.id===b.owner);if(p)damage=hexDamage(s,p,e,b,damage);const dealt=Math.min(e.hp,damage);e.hp-=damage;
+ if(p&&p.hp>0)hexHeal(p,dealt);
+ if(e.hp<=0){s.score+=e.boss?1000:50;if(p)p.kills++;fx(s,e.x,e.y,e.boss?'BOSS 击破':'+50',e.boss?0xffcc71:0x50edbc);if(e.boss){s.bossKills++;if(!isEndless(s.mode))s.status='won';}}
+ if(p&&p.hp>0&&dealt>0)hexOnHit(s,p,e,b,{dps:weaponDps,hit:(owner,target,n)=>dealHit(s,target,{owner:owner.id,proc:true},n)});
 }

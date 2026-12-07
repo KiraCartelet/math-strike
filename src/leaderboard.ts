@@ -1,5 +1,5 @@
 type Entry={nickname:string;score:number;time:number};
-const names:Record<string,string>={'solo-endless':'单人无尽','coop-endless':'双人无尽','solo-campaign':'单人闯关','coop-campaign':'双人闯关'};
+const names:Record<string,string>={'solo-hex':'单人海克斯','solo-endless':'单人无尽','coop-endless':'双人无尽','solo-campaign':'单人闯关','coop-campaign':'双人闯关'};
 const escape=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 async function request(path:string,body?:unknown){
  for(let attempt=0;attempt<(body?1:2);attempt++){

@@ -1,7 +1,7 @@
 import {mkdir,readFile,open} from 'node:fs/promises';
 import {dirname,resolve} from 'node:path';
 import {randomUUID,createHash} from 'node:crypto';
-export const boards=['solo-endless','coop-endless','solo-campaign','coop-campaign'];
+export const boards=['solo-hex','solo-endless','coop-endless','solo-campaign','coop-campaign'];
 const hash=token=>createHash('sha256').update(token).digest('hex');
 export const compareScores=(a,b)=>b.score-a.score||b.time-a.time||a.createdAt.localeCompare(b.createdAt)||a.id.localeCompare(b.id);
 export const topFive=(rows,board)=>rows.filter(row=>row.board===board).sort(compareScores).slice(0,5);

@@ -1,0 +1,78 @@
+// Adapted mechanics for Math Strike; values intentionally differ from League of Legends.
+export const hexCatalog=[
+ {id:'inferno',name:'扳机炼狱',tag:'连射 · 吸血',color:'#ffad72',description:'2秒内命中10次，向命中点周围最多6个敌人释放火力脉冲；随后3秒对残血目标暴击、吸血+5%。冷却5秒。'},
+ {id:'faith',name:'濒死信念',tag:'生存 · 复苏',color:'#ff9dbb',description:'每局首次死亡后4秒复苏，恢复50%最大生命，获得2秒无敌和4秒25%额外输出。'},
+ {id:'mind',name:'超强大脑',tag:'攻击 · 护盾',color:'#81d7ff',description:'获得随基础攻击和攻速成长的护盾，上限为最大生命40%；破盾后12秒重建，与补给护盾独立。'},
+ {id:'icathia',name:'艾卡西亚的陷落',tag:'生命 · 灼烧',color:'#c7a0ff',description:'每0.5秒灼烧自身100范围内最多12个敌人。伤害随武器输出和最大生命成长，适合护盾、减伤构筑。'},
+ {id:'ultimate',name:'终极蜕变',tag:'武器 · 棱彩',color:'#f8d987',description:'当前武器立即满级并进化：步枪狙击追加半伤第二枪；导弹处决锁定2个目标、范围+25%；轨道枪穿透+2、扫射变宽。切枪后进化保留。'},
+ {id:'jewel',name:'珠光护手',tag:'暴击 · 技能',color:'#f4b3ff',description:'常规攻击与满级技能有20%概率造成150%伤害；不对二次触发伤害重复暴击。'},
+ {id:'titan',name:'歌利亚巨人',tag:'生命 · 防线',color:'#99dfad',description:'最大生命提高35%，立即补足增加的生命；吸血每秒恢复上限、护盾及灼烧光环随生命联动提升。'},
+ {id:'blood',name:'鲜血护盾',tag:'吸血 · 转化',color:'#ff9ca9',description:'吸血+3%（仍受15%上限限制）。满血时将50%溢出吸血转为护盾，最多储存20%最大生命，与突破回响共用额度。'},
+ {id:'compound',name:'复利引擎',tag:'数学 · 成长',color:'#77efc5',description:'正向攻击、攻速门的成长收益提高20%；队友门额外增加1人。负面门不放大，属性上限仍有效。'},
+ {id:'echo',name:'突破回响',tag:'上限 · 护盾',color:'#ffe18f',description:'每次通过伤害或攻速上限突破门，回复10%最大生命，并获得15%最大生命护盾；共享护盾上限20%。'},
+ {id:'cooldown',name:'冷却传动',tag:'攻速 · 满级技能',color:'#84dce2',description:'满级技能冷却缩短25%；正向攻速门再减少1秒剩余冷却。高攻速成长流也能强化专属技能。'},
+ {id:'giant',name:'巨人杀手',tag:'精英 · Boss',color:'#eab18a',description:'对精英与Boss的全部伤害提高25%，可与步枪狙击、导弹重弹和轨道枪扫射联动。'},
+];
+export const hasHex=(p,id)=>!!p.hex?.owned.includes(id);
+export const hexById=id=>hexCatalog.find(h=>h.id===id);
+export function makeHexPlayer(){return {owned:[],ward:0,wardCap:0,wardRecharge:0,guard:0,reviveDelay:0,reviveUsed:false,immune:0,rebirth:0,inferno:0,infernoCooldown:0,critFx:0,hits:[],auraTimer:0,ultimates:[]};}
+export function rollHexChoices(s,rng=Math.random,exclude=[]){
+ const p=s.players[0];let pool=hexCatalog.filter(h=>!hasHex(p,h.id)&&(h.id!=='ultimate'||(p.weaponLevels?.[p.weapon]||1)>=2));
+ const fresh=pool.filter(h=>!exclude.includes(h.id));if(fresh.length>=2)pool=fresh;
+ const result=[];while(result.length<2&&pool.length){const index=Math.min(pool.length-1,Math.floor(rng()*pool.length));result.push(pool.splice(index,1)[0].id);}return result;
+}
+export function initHexMode(s){s.players[0].hex=makeHexPlayer();s.hexMode={offers:[],picks:0,rerolls:2,nextAt:120};s.hexMode.offers=rollHexChoices(s);}
+export function chooseHex(s,id){
+ if(!hexById(id)||s.mode!=='hex'||!s.hexMode?.offers.includes(id)||s.hexMode.picks>=6)return false;
+ const p=s.players[0],h=p.hex;if(!h||hasHex(p,id))return false;h.owned.push(id);
+ if(id==='titan'){const gain=Math.round(p.maxHp*.35);p.maxHp+=gain;p.hp+=gain;}
+ if(id==='blood')p.lifesteal=Math.min(.15,p.lifesteal+.03);
+ if(id==='mind'){h.wardCap=mindCapacity(p);h.ward=h.wardCap;}
+ if(id==='ultimate'){p.weaponLevels={...p.weaponLevels,[p.weapon]:3};h.ultimates.push(p.weapon);}
+ s.hexMode.picks++;s.hexMode.offers=[];s.hexMode.nextAt=s.hexMode.picks>=6?Infinity:s.hexMode.picks*120;return true;
+}
+export function rerollHex(s,rng=Math.random){if(s.mode!=='hex'||!s.hexMode?.offers.length||s.hexMode.rerolls<=0)return false;s.hexMode.offers=rollHexChoices(s,rng,s.hexMode.offers);s.hexMode.rerolls--;return true;}
+export function hexUltimate(p,id=p.weapon){return !!p.hex?.ultimates.includes(id);}
+export const hexOutput=p=>p.hex?.rebirth>0?1.25:1;
+export const hexCooldown=(p,base)=>base*(hasHex(p,'cooldown')?.75:1);
+const mindCapacity=p=>Math.min(p.maxHp*.4,10+p.damage*.25+p.rate*.8);
+const effect=(s,p,text,color=0xd4a0ff)=>s.effects.push({id:++s.serial,x:p.x,y:p.y-75,text,color,life:1.2});
+export function hexGate(p,buff){
+ if(!p.hex)return;
+ if(hasHex(p,'cooldown')&&buff.kind==='rate'&&!buff.negative)p.masteryCooldown=Math.max(0,p.masteryCooldown-1);
+ if(hasHex(p,'echo')&&['damageCap','rateCap'].includes(buff.kind)){p.hp=Math.min(p.maxHp,p.hp+p.maxHp*.1);p.hex.guard=Math.min(p.maxHp*.2,p.hex.guard+p.maxHp*.15);}
+}
+export function hexTick(s,dt,{dps,hit}){
+ if(s.mode!=='hex')return;const p=s.players[0],h=p.hex;
+ for(const key of ['immune','rebirth','inferno','infernoCooldown','critFx'])h[key]=Math.max(0,h[key]-dt);
+ if(h.reviveDelay>0){h.reviveDelay=Math.max(0,h.reviveDelay-dt);if(h.reviveDelay===0){p.hp=p.maxHp*.5;h.immune=2;h.rebirth=4;p.hurtCooldown=2;effect(s,p,'濒死复苏',0xff9dbb);}}
+ if(p.hp<=0)return;
+ if(hasHex(p,'mind')){
+  const cap=mindCapacity(p);if(h.ward>0)h.ward=Math.min(cap,h.ward+Math.max(0,cap-h.wardCap));h.wardCap=cap;
+  if(h.ward<=0){h.wardRecharge=Math.max(0,h.wardRecharge-dt);if(h.wardRecharge===0){h.ward=cap;effect(s,p,'护盾重建',0x81d7ff);}}
+ }
+ if(hasHex(p,'icathia')){h.auraTimer-=dt;if(h.auraTimer<=0){h.auraTimer=.5;for(const e of s.enemies.filter(e=>e.hp>0&&Math.hypot(e.x-p.x,e.y-p.y)<=100).slice(0,12))hit(p,e,dps(p)*.06+p.maxHp*.015);s.effects.push({id:++s.serial,kind:'explosion',x:p.x,y:p.y,radius:100,color:0xc7a0ff,life:.3,maxLife:.3});}}
+ if(s.time>=s.hexMode.nextAt&&s.hexMode.picks<6){s.hexMode.offers=rollHexChoices(s);s.hexMode.nextAt=Infinity;}
+}
+export function hexAbsorb(p,damage){
+ const h=p.hex;if(!h)return damage;if(h.immune>0)return 0;
+ const ward=Math.min(h.ward,damage);h.ward-=ward;damage-=ward;if(ward>0&&h.ward<=0)h.wardRecharge=12;
+ const guard=Math.min(h.guard,damage);h.guard-=guard;return damage-guard;
+}
+export function hexLethal(p){const h=p.hex;if(h&&p.hp<=0&&hasHex(p,'faith')&&!h.reviveUsed){h.reviveUsed=true;h.reviveDelay=4;}}
+export function hexDamage(s,p,e,b,damage){
+ if(!p.hex)return damage;
+ if(hasHex(p,'giant')&&(e.boss||e.r>20))damage*=1.25;
+ if(!b.proc&&((p.hex.inferno>0&&e.hp/e.maxHp<=.3)||(hasHex(p,'jewel')&&Math.random()<.2))){damage*=1.5;if(p.hex.critFx<=0){s.effects.push({id:++s.serial,x:e.x,y:e.y-30,text:'暴击',color:0xffe18f,life:.6});p.hex.critFx=.25;}}
+ return damage;
+}
+export function hexHeal(p,dealt){
+ const extra=p.hex?.inferno>0?.05:0,potential=Math.min(dealt*(p.lifesteal+extra),p.healBudget),heal=Math.min(potential,Math.max(0,p.maxHp-p.hp));p.hp+=heal;
+ const overflow=hasHex(p,'blood')?Math.max(0,potential-heal):0;p.healBudget-=heal+overflow;if(overflow)p.hex.guard=Math.min(p.maxHp*.2,p.hex.guard+overflow*.5);
+}
+export function hexOnHit(s,p,e,b,{dps,hit}){
+ const h=p.hex;if(!h||b.proc||!hasHex(p,'inferno')||h.infernoCooldown>0)return;
+ h.hits=h.hits.filter(t=>s.time-t<=2);h.hits.push(s.time);
+ if(h.hits.length>=10){h.hits=[];h.infernoCooldown=5;h.inferno=3;effect(s,p,'扳机炼狱',0xffad72);for(const target of s.enemies.filter(t=>t.hp>0&&Math.hypot(t.x-e.x,t.y-e.y)<=180).slice(0,6))hit(p,target,dps(p)*.6);}
+}
+export function hexStatus(p){if(!p.hex)return '';const h=p.hex;return [h.reviveDelay>0?'复苏 '+Math.ceil(h.reviveDelay)+'秒':'',h.inferno>0?'炼狱 '+Math.ceil(h.inferno)+'秒':'',h.immune>0?'无敌 '+Math.ceil(h.immune)+'秒':''].filter(Boolean).join(' · ');}
