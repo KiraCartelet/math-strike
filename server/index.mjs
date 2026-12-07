@@ -1,4 +1,5 @@
 import http from 'node:http';
+import {createLeaderboardHandler} from './leaderboard.mjs';
 import {createFeedbackHandler} from './feedback.mjs';
 import {APP_VERSION} from '../src/release-notes.js';
 import {readFile} from 'node:fs/promises';
@@ -8,7 +9,8 @@ import {createState,advanceState,step} from '../src/simulation.js';
 const production=process.env.NODE_ENV==='production';
 const vite=production?null:await (await import('vite')).createServer({server:{middlewareMode:true,fs:{deny:['.env','.env.*','*.{crt,pem}','**/.git/**','**/data/**']}},appType:'spa'});
 const feedback=await createFeedbackHandler({file:process.env.FEEDBACK_FILE||resolve('data/feedback.jsonl'),version:APP_VERSION});
-const server=http.createServer(async(req,res)=>{if(await feedback(req,res))return;if(vite)return vite.middlewares(req,res);try{const pathname=decodeURIComponent(new URL(req.url,'http://localhost').pathname);const root=resolve('dist');const file=resolve(root,'.'+(pathname==='/'?'/index.html':pathname));if(!file.startsWith(root+'/')){res.writeHead(403).end();return;}const data=await readFile(file);res.setHeader('Content-Type',({'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml'})[extname(file)]||'application/octet-stream');res.end(data);}catch{res.writeHead(404).end('Not found');}});
+const leaderboard=await createLeaderboardHandler({file:process.env.LEADERBOARD_FILE||resolve('data/leaderboard.jsonl'),version:APP_VERSION});
+const server=http.createServer(async(req,res)=>{if(await leaderboard(req,res)||await feedback(req,res))return;if(vite)return vite.middlewares(req,res);try{const pathname=decodeURIComponent(new URL(req.url,'http://localhost').pathname);const root=resolve('dist');const file=resolve(root,'.'+(pathname==='/'?'/index.html':pathname));if(!file.startsWith(root+'/')){res.writeHead(403).end();return;}const data=await readFile(file);res.setHeader('Content-Type',({'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml'})[extname(file)]||'application/octet-stream');res.end(data);}catch{res.writeHead(404).end('Not found');}});
 const wss=new WebSocketServer({server,path:'/room',maxPayload:2048});const rooms=new Map();let serial=0;
 const send=(ws,msg)=>{if(ws.readyState===1)ws.send(JSON.stringify(msg));};
 const broadcast=(r,msg)=>r.clients.forEach(c=>send(c.ws,msg));
