@@ -27,7 +27,8 @@ export async function createLeaderboardHandler({file=resolve('data/leaderboard.j
    const key=String(req.headers['cf-connecting-ip']||req.socket.remoteAddress||'local');let bucket=buckets.get(key);if(!bucket){bucket={start:time,count:0};buckets.set(key,bucket);}if(++bucket.count>limit)throw fail(429,'操作较频繁，请稍后重试');
    if(url.pathname==='/api/leaderboard/run'){
     if(!boards.includes(body.board)||!Number.isSafeInteger(body.stage)||body.stage<1||body.stage>10000)throw fail(400,'对局信息不正确');
-    if(runs.size>=10000)throw fail(503,'排行榜暂忙，请稍后再试');const token=randomUUID();runs.set(hash(token),{board:body.board,stage:body.stage,startedAt:time});json(res,201,{token});return true;
+    const elapsed=body.elapsed??0;if(!Number.isFinite(elapsed)||elapsed<0||elapsed>86400)throw fail(400,'对局时长不正确');
+    if(runs.size>=10000)throw fail(503,'排行榜暂忙，请稍后再试');const token=randomUUID();runs.set(hash(token),{board:body.board,stage:body.stage,startedAt:time-elapsed*1000});json(res,201,{token});return true;
    }
    if(typeof body.token!=='string'||body.token.length>100)throw fail(400,'缺少本局凭证，请重新开局');
    const id=hash(body.token),run=runs.get(id);
@@ -37,7 +38,7 @@ export async function createLeaderboardHandler({file=resolve('data/leaderboard.j
    const entry={id,nickname:body.nickname.trim(),score:body.score,time:Math.floor(body.time),weapon:body.weapon,crew:body.crew};
    const job=queue.then(async()=>{
     const existing=rows.find(r=>r.id===id);if(existing){if(['nickname','score','time','weapon','crew'].some(k=>existing[k]!==entry[k]))throw fail(409,'本局成绩已经上传，不能重复修改');return {duplicate:true,row:existing};}
-    if(!run||entry.time>(time-run.startedAt)/1000+5)throw fail(400,'本局凭证已失效或时长不符，请重新开局');
+    if(!run||entry.time>(time-run.startedAt)/1000+5)throw fail(400,'对局连接已失效或时长不符，请重试上传');
     Object.assign(entry,{board:run.board,stage:run.stage,createdAt:new Date(time).toISOString(),version});
     if(!topFive([...rows,entry],run.board).some(r=>r.id===id))throw fail(409,'榜单已更新，本局暂未进入前五');
     await mkdir(dirname(file),{recursive:true,mode:0o700});const handle=await open(file,'a',0o600);try{await handle.writeFile('\n'+JSON.stringify(entry)+'\n');await handle.sync();}finally{await handle.close();}
