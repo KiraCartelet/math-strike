@@ -1,7 +1,17 @@
 type Entry={nickname:string;score:number;time:number};
 const names:Record<string,string>={'solo-endless':'单人无尽','coop-endless':'双人无尽','solo-campaign':'单人闯关','coop-campaign':'双人闯关'};
 const escape=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
-async function request(path:string,body?:unknown){const response=await fetch('/api/leaderboard'+path,{...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(15000)});const data=await response.json();if(!response.ok)throw Error(data.error||'排行榜暂时无法连接');return data;}
+async function request(path:string,body?:unknown){
+ for(let attempt=0;attempt<(body?1:2);attempt++){
+  let response:Response;
+  try{response=await fetch('/api/leaderboard'+path,{cache:'no-store',...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(20000)});}
+  catch{if(!body&&attempt===0)continue;throw Error('排行榜连接超时，请点击“刷新榜单”重试；你在服务器电脑上也可使用 localhost:5173。');}
+  if([502,503,504,524].includes(response.status)&&!body&&attempt===0)continue;
+  let data;try{data=await response.json();}catch{throw Error('排行榜服务暂时不可用，请稍后刷新榜单。');}
+  if(!response.ok)throw Error(data.error||'排行榜暂时无法连接，请稍后重试');return data;
+ }
+ throw Error('排行榜连接超时，请刷新榜单重试');
+}
 export function setupLeaderboard({onOpen}:{onOpen:()=>()=>void}){
  const panel=document.createElement('dialog');panel.id='leaderboard-dialog';panel.innerHTML=`<div class="community-content"><header class="community-header"><h2>公开排行榜 · TOP 5</h2><button aria-label="关闭排行榜">×</button></header><label>选择榜单 <select>${Object.entries(names).map(([key,name])=>`<option value="${key}">${name}</option>`).join('')}</select></label><p>按分数排序，同分时存活更久者优先。</p><div class="leaderboard-rows" aria-live="polite"></div><button class="secondary" data-refresh>刷新榜单</button><p class="muted">记录保存在本机服务器，重启后保留。</p></div>`;document.body.append(panel);
  const select=panel.querySelector('select')!,rows=panel.querySelector('.leaderboard-rows')!;
