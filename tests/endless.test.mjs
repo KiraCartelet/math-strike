@@ -113,11 +113,11 @@ test('强化预览与实际结算一致，按各自角色计算且不改变原�
 });
 test('首个攻击增益保持温和，同一成长在相同上限下越接近满额收益越少',()=>{
  const buff={kind:'damage',value:1.65,label:'攻击成长 +100'};
- const p=createState(['solo'],1,'endless').players[0];applyBuff(p,buff);assert.ok(p.damage-10>=5.7&&p.damage-10<=5.9);
+ const p=createState(['solo'],1,'endless').players[0];applyBuff(p,buff);assert.ok(p.damage-10>=6.6&&p.damage-10<=6.7);
  let previous=Infinity;for(const attack of [10,20,30,35]){
   const q=createState(['solo'],1,'endless').players[0];q.damage=attack;
   const preview=buffPreview(q,buff);applyBuff(q,buff);const gain=q.damage-attack;assert.ok(gain>0&&gain<previous);previous=gain;
-  assert.equal(preview.label,'攻击成长 +100');assert.match(preview.detail,/实际/);if(attack===30)assert.match(preview.detail,/实际 \+2.5/);
+  assert.equal(preview.label,'攻击成长 +100');assert.match(preview.detail,/实际/);if(attack===30)assert.match(preview.detail,/实际 \+2.9/);
  }
  p.damage=p.damageCap;const full=buffPreview(p,buff);assert.equal(full.label,'攻击成长 +100');assert.match(full.detail,/已满.*突破/);
 });
@@ -133,7 +133,7 @@ test('攻击与攻速的20到100每个整数等概率，52无重复权重且高�
  }
  const p=createState(['solo'],1,'endless').players[0];
  for(const kind of ['damage','rate']){const low={...p},high={...p};applyBuff(low,rollBuff(kind,false,()=>0,'endless'));applyBuff(high,rollBuff(kind,false,()=>.999999,'endless'));
-  const a=low[kind]-p[kind],b=high[kind]-p[kind];if(kind==='damage'){assert.ok(a>=1.6&&a<1.7);assert.ok(b>=5.7&&b<5.9);}else{assert.ok(a>.2&&a<.3);assert.ok(b>.95&&b<1.05);}
+  const a=(low[kind]-p[kind])/1.15,b=(high[kind]-p[kind])/1.15;if(kind==='damage'){assert.ok(a>=1.6&&a<1.7);assert.ok(b>=5.7&&b<5.9);}else{assert.ok(a>.2&&a<.3);assert.ok(b>.95&&b<1.05);}
  }
 });
 

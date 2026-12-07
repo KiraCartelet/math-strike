@@ -46,7 +46,7 @@ export function rollBuff(kind,negative=false,rng=Math.random,mode='campaign'){
  if(negative)throw new Error('Negative buffs have been removed');
  const type=[...gateTypes,...breakthroughTypes].find(t=>t.kind===kind);if(!type)throw new Error('Unknown buff kind');
  if(kind==='critChance'){const value=5+Math.min(10,Math.floor(rng()*11));return {...type,value,negative:false,label:`暴击率 +${value}%`};}
- if(kind==='critDamage'){const value=10+Math.min(15,Math.floor(rng()*16));return {...type,value,negative:false,label:`暴伤成长 +${value}`};}
+ if(kind==='critDamage'){const value=12+Math.min(18,Math.floor(rng()*19));return {...type,value,negative:false,label:`暴伤成长 +${value}`};}
  if(kind==='critDamageCap')return {...type,value:.5,negative:false,label:'暴伤上限 +50%'};
  if(kind==='damageCap'||kind==='rateCap'){const value=kind==='damageCap'?20:1.5;return {...type,value,negative:false,label:`${kind==='damageCap'?'伤害':'攻速'}上限 +${value}`};}
  if(isEndless(mode)&&['damage','rate'].includes(kind)){
@@ -176,7 +176,7 @@ const growthPoints=(kind,value)=>10+.9*growthDisplay(kind,value);
 function growStat(p,stat,points){
  const cap=p[stat+'Cap'],bank=stat+'Growth';
  const ratio=clamp(p[stat]/cap,0,1);
- const amount=cap*(stat==='damage'?.18:.28)*(points/100)*(1-ratio)**.75;
+ const amount=cap*(stat==='damage'?.207:.322)*(points/100)*(1-ratio)**.75;
  const actual=Math.min(cap-p[stat],amount);
  p[stat]=clamp(p[stat]+actual,stat==='damage'?6:2,cap);
  const consumed=amount>0?points*actual/amount:0;
@@ -271,7 +271,7 @@ export function difficulty(stage,time,playerCount=1,mode='campaign'){
   eliteShoots:isEndless(mode)?time>=120:stage>=3,
   eliteInterval:Math.max(1.4,(3-n*.12)*.94),
  };
- if(mode==='hex'){for(const key of ['normalHp','eliteHp','bossHp'])result[key]=Math.round(result[key]*1.2);result.damageScale*=1.2;}
+ if(mode==='hex'){const hpMultiplier=1+.2*clamp((time-120)/180,0,1);for(const key of ['normalHp','eliteHp','bossHp'])result[key]=Math.round(result[key]*hpMultiplier);result.damageScale*=1.2;}
  return result;
 }
 function absorbDamage(p,damage){

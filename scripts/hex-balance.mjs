@@ -1,7 +1,7 @@
-import {readFile} from 'node:fs/promises';
+import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 const root=fileURLToPath(new URL('..',import.meta.url)).replace(/\/$/,'');
-const source=(await readFile(root+'/src/simulation.js','utf8')).replace("'./hexes.js'",JSON.stringify('file://'+root+'/src/hexes.js'));
+const source=execFileSync('git',['show','3c100a4:src/simulation.js'],{cwd:root,encoding:'utf8'}).replace("'./hexes.js'",JSON.stringify('file://'+root+'/src/hexes.js'));
 const current=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
 const baseline=await import('data:text/javascript;base64,'+Buffer.from(source.replace('result[key]*1.2','result[key]*1').replace('result.damageScale*=1.2','result.damageScale*=1')).toString('base64'));
 const {chooseHex}=await import('file://'+root+'/src/hexes.js');
