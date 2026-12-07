@@ -9,7 +9,7 @@ export const hexCatalog=[
  {id:'titan',stats:{attack:.15},name:'歌利亚巨人',tag:'生命 · 防线',color:'#99dfad',description:'最大生命提高35%，立即补足增加的生命；吸血每秒恢复上限、护盾及灼烧光环随生命联动提升。'},
  {id:'blood',stats:{speed:.10},name:'鲜血护盾',tag:'吸血 · 转化',color:'#ff9ca9',description:'吸血+3%（仍受15%上限限制）。满血时将50%溢出吸血转为护盾，最多储存20%最大生命，与突破回响共用额度。'},
  {id:'compound',stats:{attack:.08},name:'复利引擎',tag:'数学 · 成长',color:'#77efc5',description:'正向攻击、攻速门的成长收益提高20%；队友门额外增加1人。属性上限仍有效。'},
- {id:'echo',stats:{attack:.08},name:'突破回响',tag:'上限 · 护盾',color:'#ffe18f',description:'上限突破的上限增量与即时属性增量翻倍；同时回复10%最大生命并获得15%最大生命护盾，共享护盾上限20%。'},
+ {id:'echo',stats:{attack:.08},name:'突破回响',tag:'上限 · 护盾',color:'#ffe18f',description:'上限突破的上限增量与即时属性增量提高至1.5倍；同时回复10%最大生命并获得15%最大生命护盾，共享护盾上限20%。'},
  {id:'cooldown',stats:{speed:.10},name:'冷却传动',tag:'攻速 · 满级技能',color:'#84dce2',description:'满级技能冷却缩短25%；正向攻速门再减少1秒剩余冷却。高攻速成长流也能强化专属技能。'},
  {id:'giant',stats:{attack:.10},name:'巨人杀手',tag:'精英 · Boss',color:'#eab18a',description:'对精英与Boss的全部伤害提高25%，可与步枪狙击、导弹重弹和轨道枪扫射联动。'},
 ];

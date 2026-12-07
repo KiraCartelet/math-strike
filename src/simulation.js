@@ -192,8 +192,8 @@ function growCritDamage(p,points){
 const breakthroughLabel=(kind,value)=>kind==='critDamageCap'?'暴伤上限 +'+percent(value):(kind==='damageCap'?'伤害':'攻速')+'上限 +'+value;
 export function applyBuff(p,buff){
  if(buff.negative)return '负面效果已移除';
- const {kind}=buff,factor=hasHex(p,'echo')&&['damageCap','rateCap','critDamageCap'].includes(kind)?2:1,value=buff.value*factor;
- const label=factor===2?breakthroughLabel(kind,value)+' · 回响×2':buff.label;
+ const {kind}=buff,factor=hasHex(p,'echo')&&['damageCap','rateCap','critDamageCap'].includes(kind)?1.5:1,value=buff.value*factor;
+ const label=factor>1?breakthroughLabel(kind,value)+' · 回响×1.5':buff.label;
  const before=p[kind];
  if(kind==='critChance'){p.critChance=clamp(p.critChance+value/100,0,1);return p.critChance===before?'暴击率已达100%':`暴击率 +${percent(p.critChance-before)}`;}
  if(kind==='critDamage'){growCritDamage(p,value);return p.critDamage===before?(p.endless?'暴伤成长已储存 · 突破后生效':'暴伤已达当前上限'):`暴击伤害 +${percent(p.critDamage-before)}`;}
@@ -231,7 +231,7 @@ export function applyBuff(p,buff){
 // Preview the same calculation used on pickup, against this client's own player.
 export function buffPreview(p,buff){
  if(buff.negative)return {label:'负面效果已移除',detail:'属性保持不变'};
- const shownLabel=buff.kind==='critDamage'?growthLabel(buff.kind,buff.value):hasHex(p||{},'echo')&&['damageCap','rateCap','critDamageCap'].includes(buff.kind)?breakthroughLabel(buff.kind,buff.value*2)+' · 回响×2':buff.label;
+ const shownLabel=buff.kind==='critDamage'?growthLabel(buff.kind,buff.value):hasHex(p||{},'echo')&&['damageCap','rateCap','critDamageCap'].includes(buff.kind)?breakthroughLabel(buff.kind,buff.value*1.5)+' · 回响×1.5':buff.label;
  if(['critChance','critDamage','critDamageCap'].includes(buff.kind)){const next={...p};applyBuff(next,buff);const stat=buff.kind==='critDamageCap'?'critDamage':buff.kind,delta=next[stat]-p[stat];return {label:shownLabel,detail:delta>0?`实际 +${percent(delta)} · ${percent(p[stat])}→${percent(next[stat])}`:stat==='critChance'?'暴击率已达100%':p.endless?'暴伤已满 · 先突破':'已达暴伤上限'};}
  if(hasHex(p||{},'compound')&&buff.kind==='crew')return {label:`队友 +${buff.value+1}`,detail:'复利引擎 +1人'};
  if(!p?.endless||!['damage','rate','damageCap','rateCap','shield'].includes(buff.kind))return {label:buff.label,detail:''};
