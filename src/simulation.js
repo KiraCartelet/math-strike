@@ -1,5 +1,5 @@
 export const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
-export function player(id,index=0){return {id,x:index?310:170,y:665,hp:100,maxHp:100,damage:10,rate:3,crew:1,shield:0,hurtCooldown:0,shot:0,kills:0,evolution:1,powerTime:0,spreadTime:0,barrierTime:0,barrier:0,lifesteal:0,healBudget:0,endless:false,damageGrowth:0,rateGrowth:0,damageCap:200,rateCap:12,weapon:'rifle',weaponLevels:{rifle:1,missile:0,rail:0},masteryCooldown:0};}
+export function player(id,index=0){return {id,x:index?310:170,y:665,hp:100,maxHp:100,damage:10,rate:3,crew:1,shield:0,hurtCooldown:0,shot:0,fireInterval:1/3,kills:0,evolution:1,powerTime:0,spreadTime:0,barrierTime:0,barrier:0,lifesteal:0,healBudget:0,endless:false,damageGrowth:0,rateGrowth:0,damageCap:200,rateCap:12,weapon:'rifle',weaponLevels:{rifle:1,missile:0,rail:0},masteryCooldown:0};}
 export function createState(ids=['solo'],stage=1,mode='campaign'){return {mode,nextBoss:mode==='endless'?60:40,bossKills:0,stage,time:0,status:'playing',players:ids.map((id,i)=>({...player(id,i),endless:mode==='endless',damageCap:mode==='endless'?40:200,rateCap:mode==='endless'?6:12})),enemies:[],bullets:[],gates:[],effects:[],score:0,spawn:0,gate:1,serial:0,gateCount:0,penaltyCount:0,items:[],itemTimer:7,lastItemKind:null,bossSpawned:false,weaponTimer:12,weaponChoices:[]};}
 // 继承额外成长的30%；人数向上取整保留骨干，小队总开局输出最多为初始值5.5倍。
 export function carryStats(p){
@@ -112,9 +112,11 @@ export function weaponPickupPreview(p,id){
 }
 export function volleyRows(crew){return clamp(1+Math.ceil(Math.max(0,crew-15)/16),1,6);}
 // Aggregate excessive visual fire into projectile damage while preserving theoretical DPS.
-export function firingRate(p){return Math.min(20,p.rate*weaponFor(p).rate,160/(combatColumns(p)*volleyRows(p.crew)));}
+export function firingRate(p){return Math.min(20,p.rate*weaponFor(p).rate,160/combatColumns(p));}
+// Merge simultaneous rows before lowering cadence; preserve the same total damage budget.
+export function firingRows(p){return Math.max(1,Math.min(volleyRows(p.crew),Math.floor(160/(combatColumns(p)*firingRate(p))+1e-9)));}
 export function fireVolley(p){
- const base=volleyColumns(p.crew),count=combatColumns(p),rows=volleyRows(p.crew),spread=p.spreadTime>0,powered=p.powerTime>0,w=weaponFor(p);
+ const base=volleyColumns(p.crew),count=combatColumns(p),rows=firingRows(p),spread=p.spreadTime>0,powered=p.powerTime>0,w=weaponFor(p);
  const total=Math.min(1e100,p.damage*squadPower(p)*defenseMultiplier(p)*(powered?1.5:1)*(p.rate*w.rateBonus/firingRate(p))*w.power);
  return Array.from({length:count*rows},(_,index)=>{
   const row=Math.floor(index/count),j=index%count,side=(count-base)/2,wing=j<side||j>=side+base;
@@ -265,7 +267,7 @@ function hurt(p,damage){
 function fx(s,x,y,text,color=0x50edbc){s.effects.push({id:++s.serial,x,y,text,color,life:1.2});}
 export function step(s,dt,inputs={}){
  if(s.status!=='playing')return;s.time+=dt;s.effects.forEach(e=>e.life-=dt);s.effects=s.effects.filter(e=>e.life>0);
- for(const p of s.players){p.healBudget=Math.min(p.maxHp*.08,(p.healBudget||0)+p.maxHp*.08*dt);p.hurtCooldown=Math.max(0,(p.hurtCooldown||0)-dt);p.powerTime=Math.max(0,p.powerTime-dt);p.spreadTime=Math.max(0,p.spreadTime-dt);p.barrierTime=Math.max(0,p.barrierTime-dt);if(p.barrierTime===0)p.barrier=0;if(p.hp<=0)continue;const i=inputs[p.id]||{};p.x=clamp(Number.isFinite(i.x)?i.x:p.x,53+(combatColumns(p)-1)*9,427-(combatColumns(p)-1)*9);p.y=clamp(Number.isFinite(i.y)?i.y:p.y,450,735-Math.ceil((Math.min(15,p.crew)-1)/5)*25);p.shot-=dt;if(p.shot<=0){p.shot+=1/firingRate(p);s.bullets.push(...fireVolley(p));}}
+ for(const p of s.players){p.healBudget=Math.min(p.maxHp*.08,(p.healBudget||0)+p.maxHp*.08*dt);p.hurtCooldown=Math.max(0,(p.hurtCooldown||0)-dt);p.powerTime=Math.max(0,p.powerTime-dt);p.spreadTime=Math.max(0,p.spreadTime-dt);p.barrierTime=Math.max(0,p.barrierTime-dt);if(p.barrierTime===0)p.barrier=0;if(p.hp<=0)continue;const i=inputs[p.id]||{};p.x=clamp(Number.isFinite(i.x)?i.x:p.x,53+(combatColumns(p)-1)*9,427-(combatColumns(p)-1)*9);p.y=clamp(Number.isFinite(i.y)?i.y:p.y,450,735-Math.ceil((Math.min(15,p.crew)-1)/5)*25);const interval=1/firingRate(p);if(p.fireInterval>0&&interval!==p.fireInterval)p.shot=Math.max(0,p.shot)*interval/p.fireInterval;p.fireInterval=interval;p.shot-=dt;if(p.shot<=0){p.shot+=interval;s.bullets.push(...fireVolley(p));}}
  const d=difficulty(s.stage,s.time,s.players.length,s.mode);
  s.spawn-=dt;
  if(s.spawn<=0&&(s.mode==='endless'||!s.bossSpawned)){

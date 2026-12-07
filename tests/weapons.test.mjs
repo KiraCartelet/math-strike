@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {presentation} from '../src/network.js';
-import {createState,step,fireVolley,combatColumns,volleyRows,firingRate,squadPower,weaponTypes,equipWeapon,rollWeaponChoice,advanceState,defenseMultiplier,weaponFor,weaponLevel,weaponPickupPreview,railDamageMultiplier,weaponDps} from '../src/simulation.js';
+import {createState,step,fireVolley,combatColumns,volleyRows,firingRate,squadPower,weaponTypes,equipWeapon,rollWeaponChoice,advanceState,defenseMultiplier,weaponFor,weaponLevel,weaponPickupPreview,firingRows,railDamageMultiplier,weaponDps} from '../src/simulation.js';
 const quiet=(ids=['solo'])=>{const s=createState(ids,1,'endless');s.spawn=s.gate=s.itemTimer=s.weaponTimer=99999;s.players.forEach(p=>{p.shot=99999;p.masteryCooldown=99999;});return s;};
 const enemy=(id,x,y,hp=100,r=5)=>({id,x,y,hp,maxHp:hp,r,speed:0,boss:false,fire:999});
 test('列数封顶后随人数增加行数，超高人数仍增加输出且发射预算有界',()=>{
  for(const [crew,rows] of [[1,1],[15,1],[16,2],[31,2],[32,3],[48,4],[64,5],[80,6],[1000000,6]]){
   const p=createState(['solo'],1,'endless').players[0];p.crew=crew;p.rate=120;
-  assert.equal(volleyRows(crew),rows);const bullets=fireVolley(p);assert.equal(bullets.length,combatColumns(p)*rows);
-  assert.equal(new Set(bullets.map(b=>b.y)).size,rows);assert.ok(bullets.length*firingRate(p)<=160+1e-8);
+  assert.equal(volleyRows(crew),rows);const bullets=fireVolley(p);assert.equal(bullets.length,combatColumns(p)*firingRows(p));
+  assert.equal(new Set(bullets.map(b=>b.y)).size,firingRows(p));assert.ok(bullets.length*firingRate(p)<=160+1e-8);
   assert.ok(bullets.length<=60);assert.ok(Math.abs(bullets.reduce((n,b)=>n+b.damage,0)*firingRate(p)/(p.damage*squadPower(p)*p.rate)-1)<1e-10);
  }
 });
@@ -75,7 +75,7 @@ test('步枪升级保留直射弹道，增加2/4发低伤侧翼，攻速攻击�
   const bullets=fireVolley(p),rate=firingRate(p),up=level-1,base=weaponTypes.find(w=>w.id===id),extra=id==='rifle'?.08*up:0;
   const expected=p.damage*squadPower(p)*p.rate*base.power*(1+.05*up)*(1+.04*up)*(1+extra+(spread?.15:0));
   assert.ok(Math.abs(bullets.reduce((sum,b)=>sum+b.damage,0)*rate/expected-1)<1e-10);assert.ok(bullets.length*rate<=160+1e-8);assert.ok(bullets.length<=84);
-  assert.equal(bullets.filter(b=>b.vx===0).length,Math.min(8,1+Math.floor((crew-1)/2))*volleyRows(crew));
+  assert.equal(bullets.filter(b=>b.vx===0).length,Math.min(8,1+Math.floor((crew-1)/2))*firingRows(p));
  }
  const p=createState().players[0];const before=fireVolley(p);equipWeapon(p,'rifle');const straight=fireVolley(p).filter(b=>b.vx===0);assert.deepEqual(straight.map(b=>b.x),before.map(b=>b.x));assert.equal(fireVolley(p).filter(b=>b.vx!==0).length,2);equipWeapon(p,'rifle');assert.equal(fireVolley(p).filter(b=>b.vx!==0).length,4);
 });
@@ -104,4 +104,27 @@ test('满级轨道枪扫射最密集纵列，偏离列的敌人不受伤，冷�
 
 test('联机处决导弹采用服务器轨迹，不按普通向上弹道错误外推',()=>{
  const s=quiet(),b={x:240,y:700,owner:'solo',weapon:'missile',finisher:true,speed:1200};s.bullets=[b];const shown=presentation(null,s,1,{x:240,y:665},'solo',.1);assert.deepEqual(shown.bullets[0],b);assert.notEqual(shown.bullets[0],b);
+});
+
+
+test('高攻速优先连续射击，人数跨行阈值不再降低频率，生成预算保持160',()=>{
+ for(const id of ['rifle','rail','missile'])for(const level of [1,3])for(const spread of [0,999]){
+  let previous=0;for(const rate of [3,6,10,15,20,25,30,50,100]){
+   const p=createState(['solo'],1,'endless').players[0];Object.assign(p,{weapon:id,weaponLevels:{[id]:level},rate,spreadTime:spread,crew:15});const frequency=firingRate(p);assert.ok(frequency>=previous);previous=frequency;
+   for(const crew of [15,16,31,32,48,64,80,1000000]){p.crew=crew;assert.equal(firingRate(p),frequency);assert.ok(fireVolley(p).length*frequency<=160+1e-8);}
+  }
+ }
+ const p=createState().players[0];p.crew=80;p.rate=25;assert.equal(firingRate(p),20);assert.equal(firingRows(p),1);
+});
+test('30Hz与60Hz实际执行发射，20以上继续提高输出，合并行数不丢伤害',()=>{
+ for(const hz of [30,60])for(const id of ['rifle','rail','missile'])for(const crew of [15,32,80]){
+  let previousDps=0;for(const rate of [20,25,30]){
+   const s=quiet(),p=s.players[0];Object.assign(p,{weapon:id,weaponLevels:{[id]:1},crew,rate,shot:0});let total=0,volleys=0;
+   for(let frame=0;frame<hz*10;frame++){step(s,1/hz);if(s.bullets.length)volleys++;total+=s.bullets.reduce((n,b)=>n+b.damage,0);s.bullets=[];}
+   const expected=weaponDps(p);assert.ok(Math.abs(total/10/expected-1)<.015,`${hz}Hz ${id} crew=${crew} rate=${rate}: ${total/10} vs ${expected}`);assert.ok(total/10>previousDps);previousDps=total/10;assert.ok(Math.abs(volleys/10-firingRate(p))<=.11);
+  }
+ }
+});
+test('攻速提升立即按剩余周期比例调整等待，不遗留原来的长间隔',()=>{
+ const s=quiet(),p=s.players[0];p.rate=3;p.shot=.25;p.fireInterval=1/3;p.rate=20;step(s,.04);assert.ok(s.bullets.length>0);assert.equal(p.fireInterval,.05);
 });
