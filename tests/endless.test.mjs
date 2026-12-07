@@ -34,7 +34,7 @@ test('突破门按固定节奏提供两种上限选择，主标题显示随机�
  for(let i=0;i<30;i++){s.time=1+i*6;const g=rollGate(s,()=>.5);if(g.breakthrough){breaks++;assert.deepEqual([g.left.kind,g.right.kind].sort(),['damageCap','rateCap']);assert.equal(g.negative,false);}}
  assert.equal(breaks,5);
  const campaign=createState();campaign.time=55;campaign.gateCount=9;assert.equal(rollGate(campaign,()=>.5).breakthrough,false);
- assert.equal(rollBuff('damage',false,()=>.5,'endless').label,'攻击成长 +52');assert.ok(!rollBuff('rate',false,()=>.5,'endless').label.includes('%'));
+ assert.equal(rollBuff('damage',false,()=>.5,'endless').label,'攻击成长 +60');assert.ok(!rollBuff('rate',false,()=>.5,'endless').label.includes('%'));
  s.time=30;s.gateCount=4;assert.equal(rollGate(s,()=>0).negative,false);
 });
 test('15人以后人数输出递减，高攻速依旧折算且画面实体有界',()=>{
@@ -122,18 +122,21 @@ test('首个攻击增益保持温和，同一成长在相同上限下越接近�
  p.damage=p.damageCap;const full=buffPreview(p,buff);assert.equal(full.label,'攻击成长 +100');assert.match(full.detail,/已满.*突破/);
 });
 
-test('攻击与攻速随机成长显示20到100，档位保持20到100且起步收益保持温和',()=>{
+test('攻击与攻速的20到100每个整数等概率，52无重复权重且高值可出现',()=>{
  for(const kind of ['damage','rate']){
-  const grades=new Set();for(let i=0;i<1000;i++){
-   const rng=()=>i/1000,buff=rollBuff(kind,false,rng,'endless'),baseline=rollBuff(kind,false,rng,'campaign');
-   assert.equal(buff.value,baseline.value);const grade=Number(buff.label.match(/\+(\d+)$/)[1]);assert.ok(Number.isInteger(grade)&&grade>=20&&grade<=100);grades.add(grade);
+  const counts=new Map();for(let i=0;i<8100;i++){
+   const buff=rollBuff(kind,false,()=>(i+.5)/8100,'endless');const grade=Number(buff.label.match(/\+(\d+)$/)[1]);
+   assert.ok(Number.isInteger(grade)&&grade>=20&&grade<=100);counts.set(grade,(counts.get(grade)||0)+1);
   }
-  assert.ok(grades.has(20)&&grades.has(100));assert.ok(grades.size>=5);
+  assert.equal(counts.size,81);for(let grade=20;grade<=100;grade++)assert.equal(counts.get(grade),100);
+  assert.equal([...counts].filter(([grade])=>grade>=80).reduce((n,[,count])=>n+count,0),2100);
  }
- const p=createState(['solo'],1,'endless').players[0],a=rollBuff('damage',false,()=>0,'endless'),b=rollBuff('damage',false,()=>.999,'endless');
- const low={...p},high={...p};applyBuff(low,a);applyBuff(high,b);assert.ok(low.damage-10>=1.6&&low.damage-10<1.7);assert.ok(high.damage-10>=5.7&&high.damage-10<5.9);
- const slow={...p},fast={...p};applyBuff(slow,rollBuff('rate',false,()=>0,'endless'));applyBuff(fast,rollBuff('rate',false,()=>.999,'endless'));assert.ok(slow.rate-3>.2&&slow.rate-3<.3);assert.ok(fast.rate-3>.95&&fast.rate-3<1.05);
+ const p=createState(['solo'],1,'endless').players[0];
+ for(const kind of ['damage','rate']){const low={...p},high={...p};applyBuff(low,rollBuff(kind,false,()=>0,'endless'));applyBuff(high,rollBuff(kind,false,()=>.999999,'endless'));
+  const a=low[kind]-p[kind],b=high[kind]-p[kind];if(kind==='damage'){assert.ok(a>=1.6&&a<1.7);assert.ok(b>=5.7&&b<5.9);}else{assert.ok(a>.2&&a<.3);assert.ok(b>.95&&b<1.05);}
+ }
 });
+
 test('未满额时突破也立即增加攻击3或攻速0.3，后续强化不会覆盖增量',()=>{
  for(const [kind,stat,bonus] of [['damageCap','damage',3],['rateCap','rate',.3]]){
   const p=createState(['solo'],1,'endless').players[0],buff=rollBuff(kind),before=p[stat],oldCap=p[kind];

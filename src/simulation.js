@@ -31,7 +31,7 @@ export const gateTypes=[
  {symbol:'♥',color:0xff86ac,kind:'lifesteal'},
 ];
 const breakthroughTypes=[{symbol:'↑',color:0xffa967,kind:'damageCap'},{symbol:'↑',color:0xffe18f,kind:'rateCap'}];
-// Rescale the existing random grades; their actual strength and probabilities stay identical.
+// Convert wire values to the shared 20–100 growth scale.
 const growthDisplay=(kind,value)=>Math.round(20+80*(kind==='damage'?((value-1)*100-15)/50:(value-15)/35));
 const growthLabel=(kind,value)=>`${kind==='damage'?'攻击':'攻速'}成长 +${growthDisplay(kind,value)}`;
 const pick=(items,rng)=>items[Math.min(items.length-1,Math.floor(rng()*items.length))];
@@ -40,6 +40,11 @@ export function rollBuff(kind,negative=false,rng=Math.random,mode='campaign'){
  if(!type)throw new Error('Unknown buff kind');
  if(kind==='damageCap'||kind==='rateCap'){if(negative)throw new Error('Unsupported penalty');const value=kind==='damageCap'?15:1;return {...type,value,negative:false,label:`${kind==='damageCap'?'伤害':'攻速'}上限 +${value}`};}
  if(negative&&!['damage','rate'].includes(kind))throw new Error('Unsupported penalty');
+ if(mode==='endless'&&!negative&&['damage','rate'].includes(kind)){
+  const grade=20+Math.min(80,Math.floor(rng()*81));
+  const value=kind==='damage'?1+(15+(grade-20)*50/80)/100:15+(grade-20)*35/80;
+  return {...type,value,negative:false,label:growthLabel(kind,value)};
+ }
  const value=negative?pick([8,10,10,12],rng):pick({
   crew:[1,2,2,3],damage:[1.15,1.25,1.35,1.35,1.5,1.65],
   lifesteal:[1,1,2,2,3],rate:[15,20,25,30,40,50],shield:[8,12,12,16,20],
