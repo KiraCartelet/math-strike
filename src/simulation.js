@@ -80,6 +80,7 @@ export const itemTypes=[
  {kind:'barrier',symbol:'盾',label:'能量护盾',detail:'吸收35伤害 · 10秒',color:0x69c7ff},
 ];
 export function applyItem(p,kind){
+ if(hasHex(p,'basics'))return;
  if(kind==='power')p.powerTime=8;
  else if(kind==='spread')p.spreadTime=8;
  else if(kind==='barrier'){p.barrierTime=10;p.barrier=35;}
@@ -88,27 +89,29 @@ export function applyItem(p,kind){
 export function combatColumns(p){return volleyColumns(p.crew)+(p.spreadTime>0?2:0)+2*weaponFor(p).wingPairs;}
 // Keep early squad growth; additional recruits beyond 15 have square-root output gains.
 export function squadPower(p){return p.endless&&p.crew>15?15+Math.sqrt(p.crew-15):p.crew;}
-export function defenseMultiplier(p){return p.endless?1+.6*p.shield:1;}
+export function defenseMultiplier(p){return p.endless?1+Math.min(.3,.6*p.shield):1;}
 export const weaponTypes=[
  {id:'rifle',name:'制式步枪',symbol:'枪',detail:'均衡连射',color:0x50edbc,rate:1,power:1,speed:650},
  {id:'missile',name:'高爆导弹',symbol:'弹',detail:'慢射范围爆炸',color:0xffb36b,rate:.55,power:.85,speed:400},
  {id:'rail',name:'穿透轨道枪',symbol:'轨',detail:'贯穿3目标',color:0x79dfff,rate:.7,power:.95,speed:950},
 ];
-export function weaponLevel(p,id=p.weapon||'rifle'){return clamp(Math.floor(p.weaponLevels?.[id]??(id===(p.weapon||'rifle')?1:0)),0,3);}
+export function weaponLevel(p,id=p.weapon||'rifle'){if(hasHex(p,'basics'))return id==='rifle'?1:0;return clamp(Math.floor(p.weaponLevels?.[id]??(id===(p.weapon||'rifle')?1:0)),0,3);}
 export function weaponFor(p){
- const w=weaponTypes.find(w=>w.id===p.weapon)||weaponTypes[0],level=Math.max(1,weaponLevel(p,w.id)),up=level-1,evolved=hexUltimate(p,w.id);
+ const locked=hasHex(p,'basics'),w=weaponTypes.find(w=>w.id===(locked?'rifle':p.weapon))||weaponTypes[0],level=Math.max(1,weaponLevel(p,w.id)),up=level-1,evolved=hexUltimate(p,w.id);
  const radius=(75+20*up)*(w.id==='missile'&&hexUltimate(p,w.id)?1.25:1),pierce=3+up+(w.id==='rail'&&hexUltimate(p,w.id)?2:0),wingPairs=w.id==='rifle'?up:0;
  const detail=w.id==='rail'?`贯穿${pierce}目标`:w.id==='missile'?`爆炸半径${radius}`:wingPairs?`侧翼弹道 +${wingPairs*2}发`:'均衡连射';
  return {...w,name:evolved?({rifle:'终极步枪',missile:'终极导弹',rail:'终极轨道枪'}[w.id]||w.name):w.name,level,radius,pierce,wingPairs,rateBonus:1+.04*up,rate:w.rate*(1+.04*up),power:w.power*(1+.05*up),detail,
-  mastery:level===3?`${(evolved?{rifle:'双重狙击',missile:'双重处决',rail:'宽域扫列'}:{rifle:'狙击最高生命',missile:'处决最前敌人',rail:'密集纵列扫射'})[w.id]} · ${hexCooldown(p,({rifle:4,missile:8,rail:5})[w.id]||4)}秒`:'满级解锁专属技能',
-  bonus:up?`武器攻击 +${up*5}% · 攻速 +${up*4}%`:'重复拾取升至 LV.2'};
+  mastery:locked?'回归基本功 · 武器与道具无效':level===3?`${(evolved?{rifle:'双重狙击',missile:'双重处决',rail:'宽域扫列'}:{rifle:'狙击最高生命',missile:'处决最前敌人',rail:'密集纵列扫射'})[w.id]} · ${hexCooldown(p,({rifle:4,missile:8,rail:5})[w.id]||4)}秒`:'满级解锁专属技能',
+  bonus:locked?'回归基本功 · 锁定LV.1':up?`武器攻击 +${up*5}% · 攻速 +${up*4}%`:'重复拾取升至 LV.2'};
 }
 export function equipWeapon(p,id){
  if(!weaponTypes.some(w=>w.id===id))throw new Error('Unknown weapon');
+ if(hasHex(p,'basics'))return;
  const switched=p.weapon!==id;
  const level=p.weapon===id?Math.min(3,weaponLevel(p,id)+1):Math.max(1,weaponLevel(p,id));p.weaponLevels={...p.weaponLevels,[id]:level};p.weapon=id;p.shot=0;if(switched){p.damage=Math.max(p.damage,Math.min(p.damageCap,p.damage*1.02));p.rate=Math.max(p.rate,Math.min(p.rateCap,p.rate*1.02));p.switchTime=15;}
 }
 export function weaponPickupPreview(p,id){
+ if(hasHex(p,'basics')){const w=weaponFor(p);return {...w,label:'一级步枪 · 已锁定',action:'武器升级无效'};}
  const before=weaponLevel(p,id),next={...p};equipWeapon(next,id);const w=weaponFor(next);
  return {...w,label:`${w.name} LV.${w.level}`,action:p.weapon!==id?'切换武器':before<3?'升一级':'保持满级'};
 }
@@ -321,7 +324,7 @@ export function step(s,dt,inputs={}){
   for(const p of s.players){
    if(p.hp<=0||choice.picked.includes(p.id)||Math.abs(choice.y-p.y)>=30)continue;
    const id=choice.options[p.id]?.[p.x<240?'left':'right'];if(!id)continue;
-   equipWeapon(p,id);choice.picked.push(p.id);const w=weaponFor(p);
+   equipWeapon(p,id);choice.picked.push(p.id);if(hasHex(p,'basics')){fx(s,p.x,p.y-85,'回归基本功 · 武器升级无效',0xd6a9ff);continue;}const w=weaponFor(p);
    fx(s,p.x,p.y-85,`${w.name} LV.${w.level}`,w.color);fx(s,p.x,p.y-115,w.level===3?w.mastery:w.bonus,w.color);
   }
  }
@@ -329,7 +332,7 @@ export function step(s,dt,inputs={}){
  for(const item of s.items){
   item.y+=115*dt;
   const p=s.players.find(p=>p.hp>0&&Math.hypot(p.x-item.x,p.y-item.y)<35);
-  if(p){if(item.kind==='weapon'){equipWeapon(p,item.weapon);const w=weaponFor(p);fx(s,p.x,p.y-85,`${w.name} LV.${w.level}`,w.color);fx(s,p.x,p.y-115,`${w.detail} · ${w.bonus}`,w.color);}else{applyItem(p,item.kind);const type=itemTypes.find(t=>t.kind===item.kind);fx(s,p.x,p.y-85,type.label,type.color);fx(s,p.x,p.y-115,type.detail,type.color);}item.y=1000;}
+  if(p){if(item.kind==='weapon'){equipWeapon(p,item.weapon);const w=weaponFor(p);fx(s,p.x,p.y-85,`${w.name} LV.${w.level}`,w.color);fx(s,p.x,p.y-115,`${w.detail} · ${w.bonus}`,w.color);}else{applyItem(p,item.kind);const type=itemTypes.find(t=>t.kind===item.kind);if(hasHex(p,'basics'))fx(s,p.x,p.y-85,'回归基本功 · 道具无效',0xd6a9ff);else{fx(s,p.x,p.y-85,type.label,type.color);fx(s,p.x,p.y-115,type.detail,type.color);}}item.y=1000;}
  }
  s.items=s.items.filter(item=>item.y<850);
  if(s.time>=s.nextBoss){

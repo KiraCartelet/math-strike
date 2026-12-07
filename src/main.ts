@@ -4,7 +4,7 @@ import {presentation} from './network.js';
 import {homeIntro,setupCommunity} from './community';
 import {setupLeaderboard} from './leaderboard';
 import {setupHexUI} from './hex-ui';
-import {hexStatus} from './hexes.js';
+import {hexStatus,hasHex} from './hexes.js';
 import {setupHexGuide} from './hex-guide';
 import {setupRunExit} from './run-exit';
 import './style.css';
@@ -80,10 +80,10 @@ for(const choice of state.weaponChoices||[]){
   const detail=w.id==='rail'?'穿透'+w.pierce:w.id==='missile'?'范围'+w.radius:'侧翼'+w.wingPairs*2+'发';
   const role=w.id==='rail'?'满级：密集纵列扫射':w.id==='missile'?'满级：处决底线目标':'满级：狙击最高生命';
   g.fillStyle(w.color,.17);g.fillRoundedRect(x,choice.y-44,190,88,8);g.lineStyle(2,w.color);g.strokeRoundedRect(x,choice.y-44,190,88,8);
-  this.label(x+95,choice.y-25,w.label,19,'#'+w.color.toString(16),176);this.label(x+95,choice.y,action+' · '+detail,16,'#e5eef7',176);this.label(x+95,choice.y+25,w.action==='切换武器'?'伤害+20% · 15秒':w.level===3?w.mastery:role,14,'#c2cfdb',176);
+  this.label(x+95,choice.y-25,w.label,19,'#'+w.color.toString(16),176);this.label(x+95,choice.y,action+' · '+detail,16,'#e5eef7',176);this.label(x+95,choice.y+25,w.action==='武器升级无效'?'回归基本功 · 锁定一级':w.action==='切换武器'?'伤害+20% · 15秒':w.level===3?w.mastery:role,14,'#c2cfdb',176);
  });
 }
-for(const item of state.items){const w=item.kind==='weapon'?weaponPickupPreview(state.players.find((p:any)=>p.id===myId)||state.players[0],item.weapon):null;const t=w?{...w}:itemTypes.find(t=>t.kind===item.kind)!;g.fillStyle(t.color,.12);g.fillCircle(item.x,item.y,28);g.fillStyle(0x172339);g.fillCircle(item.x,item.y,21);g.lineStyle(2,t.color);g.strokeCircle(item.x,item.y,21);this.label(item.x,item.y,t.symbol,21,'#'+t.color.toString(16));this.label(item.x,item.y+37,t.label,13,'#'+t.color.toString(16));if(w)this.label(item.x,item.y+54,w.action+' · '+w.detail,11,'#d1dfe9',180);}
+for(const item of state.items){const w=item.kind==='weapon'?weaponPickupPreview(state.players.find((p:any)=>p.id===myId)||state.players[0],item.weapon):null;const t=w?{...w}:itemTypes.find(t=>t.kind===item.kind)!;g.fillStyle(t.color,.12);g.fillCircle(item.x,item.y,28);g.fillStyle(0x172339);g.fillCircle(item.x,item.y,21);g.lineStyle(2,t.color);g.strokeCircle(item.x,item.y,21);this.label(item.x,item.y,t.symbol,21,'#'+t.color.toString(16));this.label(item.x,item.y+37,hasHex(state.players.find((p:any)=>p.id===myId)||state.players[0],'basics')?'回归基本功 · 道具无效':t.label,13,'#'+t.color.toString(16));if(w)this.label(item.x,item.y+54,w.action+' · '+w.detail,11,'#d1dfe9',180);}
 for(const b of state.bullets){const hostile=b.owner==='enemy';
  if(!hostile&&b.weapon==='missile'){g.fillStyle(0xffa967,.2);g.fillCircle(b.x,b.y,10);g.fillStyle(0xffd49e);g.fillRoundedRect(b.x-4,b.y-10,8,20,3);g.fillStyle(0xff795d);g.fillTriangle(b.x-4,b.y+10,b.x+4,b.y+10,b.x,b.y+20);continue;}
  if(!hostile&&b.weapon==='rail'){g.lineStyle(3,0x79dfff,.35);g.lineBetween(b.x,b.y+30,b.x,b.y-10);g.fillStyle(0xdcfbff);g.fillRoundedRect(b.x-2,b.y-14,4,28,2);continue;}

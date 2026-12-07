@@ -162,7 +162,7 @@ test('无尽减伤同时增加生命、回复与有限火力，满额不能反�
  const p=createState(['solo'],1,'endless').players[0];p.hp=50;const buff=rollBuff('shield',false,()=>.999,'endless');
  const preview=buffPreview(p,buff);assert.match(preview.detail,/生命.*火力/);applyBuff(p,buff);assert.equal(p.shield,.2);assert.equal(p.maxHp,116);assert.equal(p.hp,66);assert.ok(Math.abs(defenseMultiplier(p)-1.12)<1e-10);
  const total=fireVolley(p).reduce((n,b)=>n+b.damage,0);assert.ok(Math.abs(total-11.2)<1e-10);
- for(let i=0;i<10;i++)applyBuff(p,buff);assert.equal(p.shield,.75);assert.equal(p.maxHp,160);assert.ok(Math.abs(defenseMultiplier(p)-1.45)<1e-10);
+ for(let i=0;i<10;i++)applyBuff(p,buff);assert.equal(p.shield,.75);assert.equal(p.maxHp,160);assert.ok(Math.abs(defenseMultiplier(p)-1.3)<1e-10);
  const hp=p.maxHp;applyBuff(p,buff);assert.equal(p.maxHp,hp);p.hp=0;const dead=createState(['solo'],1,'endless').players[0];dead.hp=0;applyBuff(dead,buff);assert.equal(dead.hp,0);
 });
 test('10分钟满减伤仍可承受两次Boss碰撞级伤害，第三次及连续漏精英会失败',()=>{
