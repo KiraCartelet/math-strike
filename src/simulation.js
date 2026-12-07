@@ -38,7 +38,7 @@ const pick=(items,rng)=>items[Math.min(items.length-1,Math.floor(rng()*items.len
 export function rollBuff(kind,negative=false,rng=Math.random,mode='campaign'){
  const type=[...gateTypes,...breakthroughTypes].find(t=>t.kind===kind);
  if(!type)throw new Error('Unknown buff kind');
- if(kind==='damageCap'||kind==='rateCap'){if(negative)throw new Error('Unsupported penalty');const value=kind==='damageCap'?15:1;return {...type,value,negative:false,label:`${kind==='damageCap'?'伤害':'攻速'}上限 +${value}`};}
+ if(kind==='damageCap'||kind==='rateCap'){if(negative)throw new Error('Unsupported penalty');const value=kind==='damageCap'?20:1.5;return {...type,value,negative:false,label:`${kind==='damageCap'?'伤害':'攻速'}上限 +${value}`};}
  if(negative&&!['damage','rate'].includes(kind))throw new Error('Unsupported penalty');
  if(mode==='endless'&&!negative&&['damage','rate'].includes(kind)){
   const grade=20+Math.min(80,Math.floor(rng()*81));

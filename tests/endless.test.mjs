@@ -14,8 +14,8 @@ test('满额强化储存，突破释放储存收益并清除失败局的储存',
  const s=createState(['solo'],1,'endless'),p=s.players[0];
  for(let i=0;i<100;i++){applyBuff(p,{kind:'damage',value:1.5});applyBuff(p,{kind:'rate',value:30});}
  assert.equal(p.damage,40);assert.equal(p.rate,6);const a=p.damageGrowth,b=p.rateGrowth;assert.ok(a>0&&b>0);
- applyBuff(p,{kind:'damageCap',value:15,label:'伤害上限 +15'});applyBuff(p,{kind:'rateCap',value:1,label:'攻速上限 +1'});
- assert.equal(p.damage,55);assert.equal(p.rate,7);assert.ok(p.damageGrowth<a&&p.rateGrowth<b);assert.ok(p.damageGrowth>=0&&p.rateGrowth>=0);
+ applyBuff(p,rollBuff('damageCap'));applyBuff(p,rollBuff('rateCap'));
+ assert.equal(p.damage,60);assert.equal(p.rate,7.5);assert.ok(p.damageGrowth<a&&p.rateGrowth<b);assert.ok(p.damageGrowth>=0&&p.rateGrowth>=0);
  s.status='lost';const fresh=advanceState(s).players[0];assert.equal(fresh.damageCap,40);assert.equal(fresh.rateCap,6);assert.equal(fresh.damageGrowth,0);assert.equal(fresh.rateGrowth,0);
 });
 
@@ -140,6 +140,7 @@ test('攻击与攻速的20到100每个整数等概率，52无重复权重且高�
 test('未满额时突破也立即增加攻击3或攻速0.3，后续强化不会覆盖增量',()=>{
  for(const [kind,stat,bonus] of [['damageCap','damage',3],['rateCap','rate',.3]]){
   const p=createState(['solo'],1,'endless').players[0],buff=rollBuff(kind),before=p[stat],oldCap=p[kind];
+  assert.equal(buff.value,kind==='damageCap'?20:1.5);assert.equal(buff.label,`${stat==='damage'?'伤害':'攻速'}上限 +${buff.value}`);
   const preview=buffPreview(p,buff),message=applyBuff(p,buff);assert.ok(Math.abs(p[stat]-before-bonus)<1e-9);assert.equal(p[kind],oldCap+buff.value);assert.match(preview.detail,/实际/);assert.ok(message.includes(' +'+bonus.toFixed(1)));
   const actual=p[stat];applyBuff(p,{kind:stat,value:stat==='damage'?1.15:15});assert.ok(p[stat]>actual);
  }
