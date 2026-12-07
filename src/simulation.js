@@ -1,4 +1,4 @@
-import {hasHex,initHexMode,hexUltimate,hexOutput,hexAttack,hexEffectiveDamage,hexEffectiveRate,addCritChance,hexCooldown,hexGate,hexTick,hexAbsorb,hexLethal,hexDamage,hexHeal,hexOnHit} from './hexes.js';
+import {hasHex,initHexMode,hexUltimate,hexOutput,hexAttack,hexEffectiveDamage,hexEffectiveRate,addCritChance,hexCooldown,hexGate,hexBossKill,hexTick,hexAbsorb,hexLethal,hexDamage,hexHeal,hexOnHit} from './hexes.js';
 export const isEndless=mode=>mode==='endless'||mode==='hex';
 export const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 export function player(id,index=0){return {id,x:index?310:170,y:665,hp:100,maxHp:100,damage:10,rate:3,crew:1,shield:0,hurtCooldown:0,shot:0,fireInterval:1/3,kills:0,evolution:1,powerTime:0,spreadTime:0,barrierTime:0,barrier:0,lifesteal:0,healBudget:0,endless:false,damageGrowth:0,rateGrowth:0,damageCap:200,rateCap:12,critChance:0,critDamage:1.5,critDamageCap:2.5,critDamageGrowth:0,critFxCooldown:0,weapon:'rifle',weaponLevels:{rifle:1,missile:0,rail:0},masteryCooldown:0,switchTime:0};}
@@ -57,9 +57,9 @@ export function rollBuff(kind,negative=false,rng=Math.random,mode='campaign'){
  const label=kind==='crew'?`队友 +${value}`:kind==='damage'?`伤害 ×${value}`:kind==='lifesteal'?`吸血 +${value}%`:kind==='rate'?`攻速 +${value}%`:`减伤 +${value}%`;
  return {...type,value,negative:false,label};
 }
-export function rollGate(s,rng=Math.random){
- const first=s.gateCount===0;
- const breakthrough=isEndless(s.mode)&&s.time>=30&&(s.gateCount+1)%5===0;
+export function rollGate(s,rng=Math.random,ritual=false){
+ const first=!ritual&&s.gateCount===0;
+ const breakthrough=!ritual&&isEndless(s.mode)&&s.time>=30&&(s.gateCount+1)%5===0;
  let kinds;
  if(breakthrough){const a=pick(breakthroughTypes,rng).kind;kinds=[a,pick(breakthroughTypes.filter(t=>t.kind!==a),rng).kind];}
  else if(first){kinds=rng()<.5?['crew','damage']:['damage','crew'];}
@@ -70,8 +70,8 @@ export function rollGate(s,rng=Math.random){
   if(['shield','rate','lifesteal','critDamage'].includes(a)&&['shield','rate','lifesteal','critDamage'].includes(b))b=pick(['crew','damage'],rng);
   kinds=[a,b];
  }
- s.gateCount++;
- return {id:++s.serial,y:first?250:-45,left:rollBuff(kinds[0],false,rng,s.mode),right:rollBuff(kinds[1],false,rng,s.mode),negative:false,breakthrough};
+ if(!ritual)s.gateCount++;
+ return {id:++s.serial,ritual,y:first?250:-45,left:rollBuff(kinds[0],false,rng,s.mode),right:rollBuff(kinds[1],false,rng,s.mode),negative:false,breakthrough};
 }
 export function volleyColumns(crew){return clamp(1+Math.floor((crew-1)/2),1,8);}
 export const itemTypes=[
@@ -311,6 +311,7 @@ export function step(s,dt,inputs={}){
   s.gate=6;
   s.gates.push(rollGate(s));
  }
+ if(s.mode==='hex'&&s.hexMode.bonusGates>0&&s.gate>2.1&&s.weaponTimer>4&&s.gates.every(g=>g.y>180)&&s.weaponChoices.every(c=>c.y>180)){s.gates.push(rollGate(s,Math.random,true));s.hexMode.bonusGates--;}
  s.itemTimer-=dt;
  if(s.itemTimer<=0){
   s.itemTimer=9+Math.random()*3;
@@ -378,6 +379,6 @@ function segmentDistanceSquared(px,py,ax,ay,bx,by){const dx=bx-ax,dy=by-ay,len=d
 function dealHit(s,e,b,damage){
  if(e.hp<=0)return;const p=s.players.find(p=>p.id===b.owner);if(p)damage=hexDamage(s,p,e,b,damage);const dealt=Math.min(e.hp,damage);e.hp-=damage;
  if(p&&p.hp>0)hexHeal(p,dealt);
- if(e.hp<=0){s.score+=e.boss?1000:50;if(p)p.kills++;fx(s,e.x,e.y,e.boss?'BOSS 击破':'+50',e.boss?0xffcc71:0x50edbc);if(e.boss){s.bossKills++;if(!isEndless(s.mode))s.status='won';}}
+ if(e.hp<=0){s.score+=e.boss?1000:50;if(p)p.kills++;fx(s,e.x,e.y,e.boss?'BOSS 击破':'+50',e.boss?0xffcc71:0x50edbc);if(e.boss){s.bossKills++;if(p)hexBossKill(s,p);if(!isEndless(s.mode))s.status='won';}}
  if(p&&p.hp>0&&dealt>0)hexOnHit(s,p,e,b,{dps:weaponDps,hit:(owner,target,n)=>dealHit(s,target,{owner:owner.id,proc:true},n)});
 }

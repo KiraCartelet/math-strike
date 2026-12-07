@@ -17,6 +17,7 @@ export const hexCatalog=[
  {id:'strength',tier:'silver',stats:{attack:.1},name:'大力',tag:'攻击',color:'#c2d3e0',description:'攻击力提高10%，作为固有加成，不占用基础攻击成长上限。'},
  {id:'dexterity',tier:'silver',stats:{speed:.1},name:'灵巧',tag:'攻速',color:'#c2d3e0',description:'攻速提高10%，不占用基础攻速成长上限；持有一板一眼时转为攻击。'},
  {id:'critical',tier:'gold',stats:{critChance:.5,critDamage:.25},name:'关键暴击',tag:'暴击',color:'#f4cd70',description:'获得50个百分点暴击率和25个百分点暴伤。暴率最高100%，暴伤超出当前上限的部分储存；持有珠光护手时溢出暴率照常转为暴伤。'},
+ {id:'ascension',tier:'prismatic',stats:{},name:'飞升仪式',tag:'Boss · 成长',color:'#d6a9ff',description:'击败Boss后立即回复全部生命，获得10秒50%攻击加成及50点独立护盾，并追加2道二选一数学门。奖励门错开投放，不占海克斯选择次数；护盾持续至耗尽，重复触发刷新，不叠层。'},
  {id:'prismGift',tier:'gold',reward:'prismatic',stats:{},name:'质变:棱彩',tag:'随机 · 棱彩',color:'#f4cd70',description:'立即随机获得1个尚未拥有的棱彩海克斯，只计1次选择，不额外保留质变卡。'},
  {id:'goldGift',tier:'silver',reward:'gold',stats:{},name:'质变:黄金',tag:'随机 · 黄金',color:'#c2d3e0',description:'立即随机获得1个尚未拥有且符合条件的黄金海克斯，只计1次选择，不额外保留质变卡。'},
  {id:'silverGift',tier:'prismatic',reward:'any',rewardCount:2,stats:{},name:'质变:混沌',tag:'随机 · 不限品质',color:'#d6a9ff',description:'立即随机获得2个不同、尚未拥有且符合条件的海克斯，不限品质，这次仍只计1次选择，不占用额外选择次数。'},
@@ -25,7 +26,7 @@ export const hexCatalog=[
 export const hexTiers={prismatic:{name:'棱彩',color:'#d6a9ff',weight:25},gold:{name:'黄金',color:'#f4cd70',weight:35},silver:{name:'白银',color:'#c2d3e0',weight:40}};
 export const hasHex=(p,id)=>!!p.hex?.owned.includes(id);
 export const hexById=id=>hexCatalog.find(h=>h.id===id);
-export function makeHexPlayer(){return {owned:[],ward:0,wardCap:0,wardRecharge:0,guard:0,reviveDelay:0,reviveCooldown:0,immune:0,rebirth:0,inferno:0,infernoCooldown:0,hits:[],auraTimer:0,ultimates:[]};}
+export function makeHexPlayer(){return {owned:[],ascensionTime:0,ascensionShield:0,ward:0,wardCap:0,wardRecharge:0,guard:0,reviveDelay:0,reviveCooldown:0,immune:0,rebirth:0,inferno:0,infernoCooldown:0,hits:[],auraTimer:0,ultimates:[]};}
 const rewardPool=(s,tier)=>hexCatalog.filter(h=>(tier==='any'||h.tier===tier)&&!h.reward&&!hasHex(s.players[0],h.id)&&(h.id!=='ultimate'||!hasHex(s.players[0],'basics')&&(s.players[0].weaponLevels?.[s.players[0].weapon]||1)>=2));
 export function availableHexes(s){const p=s.players[0];if(s.hexMode.picks>=6)return [];return hexCatalog.filter(h=>!hasHex(p,h.id)&&!s.hexMode.used?.includes(h.id)&&(h.id!=='ultimate'||!hasHex(p,'basics')&&(p.weaponLevels?.[p.weapon]||1)>=2)&&(!h.reward||rewardPool(s,h.reward).length>=(h.rewardCount||1)));}
 const sample=(pool,count,rng)=>{const list=[...pool],out=[];while(out.length<count&&list.length)out.push(list.splice(Math.min(list.length-1,Math.floor(rng()*list.length)),1)[0]);return out;};
@@ -35,7 +36,7 @@ export function rollHexChoices(s,rng=Math.random,exclude=[],tier=null){
  const fresh=pool.filter(h=>!exclude.includes(h.id)),chosen=sample(fresh,Math.min(2,fresh.length),rng);chosen.push(...sample(pool.filter(h=>!chosen.includes(h)),2-chosen.length,rng));
  s.hexMode.tier=tier;return chosen.map(h=>h.id);
 }
-export function initHexMode(s){s.players[0].hex=makeHexPlayer();s.hexMode={offers:[],picks:0,rerolls:2,nextAt:120,tier:null,used:[],lastGranted:[],upgradeFrom:null};s.hexMode.offers=rollHexChoices(s);}
+export function initHexMode(s){s.players[0].hex=makeHexPlayer();s.hexMode={offers:[],picks:0,rerolls:2,nextAt:120,tier:null,used:[],lastGranted:[],upgradeFrom:null,bonusGates:0};s.hexMode.offers=rollHexChoices(s);}
 function grantHex(p,id){const h=p.hex;h.owned.push(id);
  if(id==='titan'){const gain=Math.round(p.maxHp*.35);p.maxHp+=gain;p.hp+=gain;}
  if(id==='jewel'){addHexCritDamage(p,.5);addCritChance(p,.5);}
@@ -66,7 +67,7 @@ export function rerollHex(s,rng=Math.random){
  mode.upgradeFrom=target!==tier?tier:null;mode.offers=offers;mode.rerolls--;return true;
 }
 export function hexUltimate(p,id=p.weapon){return !hasHex(p,'basics')&&!!p.hex?.ultimates.includes(id);}
-export const hexAttack=p=>1+(hasHex(p,'titan')?.15:0)+(hasHex(p,'strength')?.1:0);
+export const hexAttack=p=>1+(hasHex(p,'titan')?.15:0)+(hasHex(p,'strength')?.1:0)+(p.hex?.ascensionTime>0?.5:0);
 export const hexSpeed=p=>hasHex(p,'dexterity')?1.1:1;
 export const hexEffectiveDamage=p=>hasHex(p,'steady')?Math.min(1e100,p.damage*p.rate*hexSpeed(p)*1.1):p.damage;
 export const hexEffectiveRate=p=>hasHex(p,'steady')?1:p.rate*hexSpeed(p);
@@ -83,9 +84,10 @@ export function hexGate(p,buff){
  if(hasHex(p,'cooldown')&&buff.kind==='rate'&&!buff.negative)p.masteryCooldown=Math.max(0,p.masteryCooldown-1);
  if(hasHex(p,'echo')&&['damageCap','rateCap','critDamageCap'].includes(buff.kind)){p.hp=Math.min(p.maxHp,p.hp+p.maxHp*.1);p.hex.guard=Math.min(p.maxHp*.2,p.hex.guard+p.maxHp*.15);}
 }
+export function hexBossKill(s,p){if(s.mode!=='hex'||!hasHex(p,'ascension')||p.hp<=0)return;p.hp=p.maxHp;p.hex.ascensionTime=10;p.hex.ascensionShield=50;s.hexMode.bonusGates=(s.hexMode.bonusGates||0)+2;effect(s,p,'飞升仪式 · 满血 · 攻击+50% · 护盾50',0xd6a9ff);}
 export function hexTick(s,dt,{dps,hit}){
  if(s.mode!=='hex')return;const p=s.players[0],h=p.hex;
- for(const key of ['immune','rebirth','inferno','infernoCooldown','reviveCooldown'])h[key]=Math.max(0,h[key]-dt);
+ for(const key of ['immune','rebirth','inferno','infernoCooldown','reviveCooldown','ascensionTime'])h[key]=Math.max(0,h[key]-dt);
  if(h.reviveDelay>0){h.reviveDelay=Math.max(0,h.reviveDelay-dt);if(h.reviveDelay===0){p.hp=p.maxHp*.5;h.immune=2;h.rebirth=4;p.hurtCooldown=2;effect(s,p,'濒死复苏',0xff9dbb);}}
  if(p.hp<=0)return;
  if(hasHex(p,'mind')){
@@ -98,7 +100,7 @@ export function hexTick(s,dt,{dps,hit}){
 export function hexAbsorb(p,damage){
  const h=p.hex;if(!h)return damage;if(h.immune>0)return 0;
  const ward=Math.min(h.ward,damage);h.ward-=ward;damage-=ward;if(ward>0&&h.ward<=0)h.wardRecharge=12;
- const guard=Math.min(h.guard,damage);h.guard-=guard;return damage-guard;
+ const guard=Math.min(h.guard,damage);h.guard-=guard;damage-=guard;const ascension=Math.min(h.ascensionShield||0,damage);h.ascensionShield=Math.max(0,(h.ascensionShield||0)-ascension);return damage-ascension;
 }
 export function hexLethal(p){const h=p.hex;if(h&&p.hp<=0&&hasHex(p,'faith')&&h.reviveCooldown<=0&&h.reviveDelay<=0){h.reviveCooldown=120;h.reviveDelay=4;}}
 export function hexDamage(s,p,e,b,damage){
@@ -117,4 +119,4 @@ export function hexOnHit(s,p,e,b,{dps,hit}){
  h.hits=h.hits.filter(t=>s.time-t<=2);h.hits.push(s.time);
  if(h.hits.length>=10){h.hits=[];h.infernoCooldown=5;h.inferno=3;effect(s,p,'扳机炼狱',0xffad72);for(const target of s.enemies.filter(t=>t.hp>0&&Math.hypot(t.x-e.x,t.y-e.y)<=180).slice(0,6))hit(p,target,dps(p)*.6);}
 }
-export function hexStatus(p){if(!p.hex)return '';const h=p.hex;return [h.reviveDelay>0?'复苏 '+Math.ceil(h.reviveDelay)+'秒':'',h.inferno>0?'炼狱 '+Math.ceil(h.inferno)+'秒':'',h.immune>0?'无敌 '+Math.ceil(h.immune)+'秒':'',hasHex(p,'faith')&&h.reviveDelay<=0?(h.reviveCooldown>0?'复苏冷却 '+Math.ceil(h.reviveCooldown)+'秒':'复苏就绪'):''].filter(Boolean).join(' · ');}
+export function hexStatus(p){if(!p.hex)return '';const h=p.hex;return [h.reviveDelay>0?'复苏 '+Math.ceil(h.reviveDelay)+'秒':'',h.inferno>0?'炼狱 '+Math.ceil(h.inferno)+'秒':'',h.immune>0?'无敌 '+Math.ceil(h.immune)+'秒':'',h.ascensionTime>0?'飞升攻击+50% · '+Math.ceil(h.ascensionTime)+'秒':'',hasHex(p,'faith')&&h.reviveDelay<=0?(h.reviveCooldown>0?'复苏冷却 '+Math.ceil(h.reviveCooldown)+'秒':'复苏就绪'):''].filter(Boolean).join(' · ');}
