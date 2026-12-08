@@ -13,7 +13,7 @@ export const hexCatalog=[
  {id:'cooldown',tier:'silver',stats:{},name:'冷却传动',tag:'攻速 · 满级技能',color:'#84dce2',description:'满级技能冷却缩短25%；正向攻速门再减少1秒剩余冷却。高攻速成长流也能强化专属技能。'},
  {id:'giant',tier:'prismatic',stats:{},name:'巨人杀手',tag:'精英 · Boss',color:'#eab18a',description:'对精英与Boss的全部伤害提高20%，可与步枪狙击、导弹重弹和轨道枪扫射联动。'},
  {id:'steady',tier:'gold',stats:{},name:'一板一眼',tag:'攻速 · 转换',color:'#f4cd70',description:'实际射击频率固定为每秒1次，将全部攻速持续转为攻击，按原理论输出的110%换算；后续攻速成长和武器攻速加成同样转为伤害。成长上限、储存和突破仍有效。'},
- {id:'basics',tier:'prismatic',stats:{},name:'回归基本功',tag:'步枪 · 伤害',color:'#d6a9ff',description:'将武器重置并锁定为一级步枪，武器升级与切换、所有道具失效，清除当前道具增益和武器进化；伤害提高25%。数学词条仍正常生效。'},
+ {id:'basics',tier:'prismatic',stats:{},name:'回归基本功',tag:'步枪 · 伤害 · 射速',color:'#d6a9ff',description:'将武器重置并锁定为一级步枪，武器升级与切换、所有道具失效，清除当前道具增益和武器进化；伤害提高30%，射速提高30%。数学词条仍正常生效。'},
  {id:'strength',tier:'silver',stats:{attack:.1},name:'大力',tag:'攻击',color:'#c2d3e0',description:'攻击力提高10%，作为固有加成，不占用基础攻击成长上限。'},
  {id:'dexterity',tier:'silver',stats:{speed:.1},name:'灵巧',tag:'攻速',color:'#c2d3e0',description:'攻速提高10%，不占用基础攻速成长上限；持有一板一眼时转为攻击。'},
  {id:'critical',tier:'gold',stats:{critChance:.5,critDamage:.25},name:'关键暴击',tag:'暴击',color:'#f4cd70',description:'获得50个百分点暴击率和25个百分点暴伤。暴率最高100%，暴伤超出当前上限的部分储存；持有珠光护手时溢出暴率照常转为暴伤。'},
@@ -68,10 +68,10 @@ export function rerollHex(s,rng=Math.random){
 }
 export function hexUltimate(p,id=p.weapon){return !hasHex(p,'basics')&&!!p.hex?.ultimates.includes(id);}
 export const hexAttack=p=>1+(hasHex(p,'titan')?.15:0)+(hasHex(p,'strength')?.1:0)+(p.hex?.ascensionTime>0?.5:0);
-export const hexSpeed=p=>hasHex(p,'dexterity')?1.1:1;
+export const hexSpeed=p=>(hasHex(p,'dexterity')?1.1:1)*(hasHex(p,'basics')?1.3:1);
 export const hexEffectiveDamage=p=>hasHex(p,'steady')?Math.min(1e100,p.damage*p.rate*hexSpeed(p)*1.1):p.damage;
 export const hexEffectiveRate=p=>hasHex(p,'steady')?1:p.rate*hexSpeed(p);
-export const hexOutput=p=>hexAttack(p)*(hasHex(p,'basics')?1.25:1)*(p.hex?.rebirth>0?1.25:1);
+export const hexOutput=p=>hexAttack(p)*(hasHex(p,'basics')?1.3:1)*(p.hex?.rebirth>0?1.25:1);
 // Flat perk/conversion rewards respect the current cap and bank overflow as growth points.
 export function addHexCritDamage(p,gain){const actual=Math.min(gain,Math.max(0,p.critDamageCap-p.critDamage));p.critDamage+=actual;if(p.endless)p.critDamageGrowth=Math.min(1e100,p.critDamageGrowth+Math.max(0,gain-actual)*100);}
 export function addCritChance(p,gain){const total=Math.max(0,(p.critChance||0)+gain),overflow=Math.max(0,total-1);p.critChance=Math.min(1,total);if(overflow>0&&hasHex(p,'jewel'))addHexCritDamage(p,overflow);return hasHex(p,'jewel')?overflow:0;}
@@ -94,7 +94,7 @@ export function hexTick(s,dt,{dps,hit}){
   const cap=mindCapacity(p);if(h.ward>0)h.ward=Math.min(cap,h.ward+Math.max(0,cap-h.wardCap));h.wardCap=cap;
   if(h.ward<=0){h.wardRecharge=Math.max(0,h.wardRecharge-dt);if(h.wardRecharge===0){h.ward=cap;effect(s,p,'护盾重建',0x81d7ff);}}
  }
- if(hasHex(p,'icathia')){h.auraTimer-=dt;if(h.auraTimer<=0){h.auraTimer=.5;for(const e of s.enemies.filter(e=>e.hp>0&&Math.hypot(e.x-p.x,e.y-p.y)<=100).slice(0,12))hit(p,e,dps(p)*.06+p.maxHp*.015*(hasHex(p,'basics')?1.25:1));s.effects.push({id:++s.serial,kind:'explosion',x:p.x,y:p.y,radius:100,color:0xc7a0ff,life:.3,maxLife:.3});}}
+ if(hasHex(p,'icathia')){h.auraTimer-=dt;if(h.auraTimer<=0){h.auraTimer=.5;for(const e of s.enemies.filter(e=>e.hp>0&&Math.hypot(e.x-p.x,e.y-p.y)<=100).slice(0,12))hit(p,e,dps(p)*.06+p.maxHp*.015*(hasHex(p,'basics')?1.3:1));s.effects.push({id:++s.serial,kind:'explosion',x:p.x,y:p.y,radius:100,color:0xc7a0ff,life:.3,maxLife:.3});}}
  if(s.time>=s.hexMode.nextAt&&s.hexMode.picks<6){s.hexMode.upgradeFrom=null;s.hexMode.offers=rollHexChoices(s);s.hexMode.nextAt=Infinity;}
 }
 export function hexAbsorb(p,damage){
