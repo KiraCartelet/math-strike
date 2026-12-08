@@ -82,7 +82,7 @@ for(const choice of state.weaponChoices||[]){
   const w=weaponPickupPreview(me,options[side]),x=j?247:43;
   const action=w.action==='切换武器'?'切换+2%':w.action==='升一级'?'升级':w.action;
   const detail=w.id==='rail'?'穿透'+w.pierce:w.id==='missile'?'范围'+w.radius:'侧翼'+w.wingPairs*2+'发';
-  const role=w.id==='rail'?'满级：扫列 · 主弹×2.5':w.id==='missile'?'满级：处决底线目标':'满级：狙击最高生命';
+  const role=w.id==='rail'?'满级：扫列 · 主弹×10':w.id==='missile'?'满级：处决底线目标':'满级：狙击最高生命';
   g.fillStyle(w.color,.17);g.fillRoundedRect(x,choice.y-44,190,88,8);g.lineStyle(2,w.color);g.strokeRoundedRect(x,choice.y-44,190,88,8);
   this.label(x+95,choice.y-25,w.label,19,'#'+w.color.toString(16),176);this.label(x+95,choice.y,action+' · '+detail,16,'#e5eef7',176);this.label(x+95,choice.y+25,w.action==='武器升级无效'?'回归基本功 · 锁定一级':w.action==='切换武器'?'伤害+20% · 15秒':w.level===3?w.mastery:role,14,'#c2cfdb',176);
  });

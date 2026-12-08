@@ -59,7 +59,7 @@ export function rollBuff(kind,negative=false,rng=Math.random,mode='campaign'){
 }
 export function rollGate(s,rng=Math.random,ritual=false){
  const first=!ritual&&s.gateCount===0;
- const breakthrough=!ritual&&isEndless(s.mode)&&s.time>=30&&(s.gateCount+1)%7===0;
+ const breakthrough=!ritual&&isEndless(s.mode)&&s.time>=30&&(s.gateCount+1)%6===0;
  let kinds;
  if(breakthrough){const a=pick(breakthroughTypes,rng).kind;kinds=[a,pick(breakthroughTypes.filter(t=>t.kind!==a),rng).kind];}
  else if(first){kinds=rng()<.5?['crew','damage']:['damage','crew'];}
@@ -101,7 +101,7 @@ export function weaponFor(p){
  const radius=(75+20*up)*(w.id==='missile'&&hexUltimate(p,w.id)?1.25:1),pierce=3+up+(w.id==='rail'&&hexUltimate(p,w.id)?2:0),wingPairs=w.id==='rifle'?up:0;
  const detail=w.id==='rail'?`贯穿${pierce}目标`:w.id==='missile'?`爆炸半径${radius}`:wingPairs?`侧翼弹道 +${wingPairs*2}发`:'均衡连射';
  return {...w,name:evolved?({rifle:'终极步枪',missile:'终极导弹',rail:'终极轨道枪'}[w.id]||w.name):w.name,level,radius,pierce,wingPairs,rateBonus:1+.04*up,rate:w.rate*(1+.04*up),power:w.power*(1+.05*up),detail,
-  mastery:locked?'回归基本功 · 武器与道具无效':level===3?`${(evolved?{rifle:'双重狙击',missile:'双重处决',rail:'宽域扫列 · 主弹×2.5'}:{rifle:'狙击最高生命',missile:'处决最前敌人',rail:'扫列 · 主弹×2.5'})[w.id]} · ${hexCooldown(p,({rifle:4,missile:8,rail:5})[w.id]||4)}秒`:'满级解锁专属技能',
+  mastery:locked?'回归基本功 · 武器与道具无效':level===3?`${(evolved?{rifle:'双重狙击',missile:'双重处决',rail:'宽域扫列 · 主弹×10'}:{rifle:'狙击最高生命',missile:'处决最前敌人',rail:'扫列 · 主弹×10'})[w.id]} · ${hexCooldown(p,({rifle:4,missile:8,rail:5})[w.id]||4)}秒`:'满级解锁专属技能',
   bonus:locked?'回归基本功 · 锁定LV.1':up?`武器攻击 +${up*5}% · ${hasHex(p,'steady')?'攻速转攻击':'攻速'} +${up*4}%`:'重复拾取升至 LV.2'};
 }
 export function equipWeapon(p,id){
@@ -160,7 +160,7 @@ function masteryStep(s,p,dt){
   const width=hexUltimate(p)?28:12;const count=x=>enemies.filter(e=>Math.abs(e.x-x)<=e.r+width).length;
   const target=enemies.reduce((a,e)=>count(e.x)>count(a.x)?e:a);
   const targets=enemies.filter(e=>Math.abs(e.x-target.x)<=e.r+width).sort((a,b)=>b.y-a.y).slice(0,12);
-  const beamDamage=(fireVolley(p).find(shot=>shot.row===0&&shot.vx===0)?.damage||0)*2.5;
+  const beamDamage=(fireVolley(p).find(shot=>shot.row===0&&shot.vx===0)?.damage||0)*10;
   targets.forEach(e=>dealHit(s,e,b,beamDamage));p.masteryCooldown=hexCooldown(p,5);
   s.effects.push({id:++s.serial,kind:'beam',x:target.x,y:825,toX:target.x,toY:0,color:0x79dfff,life:.4,maxLife:.4});
   fx(s,target.x,350,'纵列扫射',0x79dfff);
@@ -261,9 +261,10 @@ export function buffPreview(p,buff){
 export function difficulty(stage,time,playerCount=1,mode='campaign'){
  const progress=clamp((time-6)/34,0,1);
  const n=isEndless(mode)?Math.max(0,time/60):Math.max(0,stage-1);
- // Preserve early growth; add smooth late pressure after seven minutes.
- const growth=isEndless(mode)?Math.min(1e90,1.7**Math.min(4,n)*(1+.22*Math.max(0,n-4))*(1+.08*Math.max(0,n-2))):1;
- const level=1+.28*n+.025*n*n;
+ // Keep the original health curve through minute ten; later gains are additive.
+ const healthMinute=isEndless(mode)?Math.min(n,10):n;
+ const growth=isEndless(mode)?Math.min(1e90,1.7**Math.min(4,healthMinute)*(1+.22*Math.max(0,healthMinute-4))*(1+.08*Math.max(0,healthMinute-2))):1;
+ const level=1+.28*healthMinute+.025*healthMinute*healthMinute;
  const team=1+Math.max(0,playerCount-1)*.3;
  const arsenal=1+.04*Math.min(n,8)*progress;
  const result={
@@ -274,13 +275,25 @@ export function difficulty(stage,time,playerCount=1,mode='campaign'){
   spawnInterval:Math.max(.18,(1.7-1.05*progress)/((1+Math.max(0,playerCount-1)*.25)*(1+Math.min(1.25,n*.13))*(1+.12*progress))),
   eliteChance:time<Math.max(5,12-n*1.5)?0:Math.min(.6,.08+.035*n+.24*clamp((time-12)/28,0,1)),
   damageScale:isEndless(mode)?1+.12*n+.65*Math.log1p(n):1+n*.1,
-  bossHp:Math.round(918*growth*(1+.4*n+.035*n*n)*(1+.04*Math.min(n,8))*(1+Math.max(0,playerCount-1)*.65)),
+  bossHp:Math.round(918*growth*(1+.4*healthMinute+.035*healthMinute*healthMinute)*(1+.04*Math.min(n,8))*(1+Math.max(0,playerCount-1)*.65)),
   bossShots:5+2*Math.min(2,Math.floor(n/2)),
   bossInterval:Math.max(.7,(1.9-n*.1-clamp((time-40)/40,0,1)*.6)*.92),
   eliteShoots:isEndless(mode)?time>=120:stage>=3,
   eliteInterval:Math.max(1.4,(3-n*.12)*.94),
  };
- if(isEndless(mode)){const late=Math.max(0,n-7),hpMultiplier=1+.35*late+.12*late*late;for(const key of ['normalHp','eliteHp','bossHp'])result[key]=Math.round(result[key]*hpMultiplier);result.damageScale*=1+.15*late+.05*late*late;}
+ if(isEndless(mode)){
+  const late=Math.max(0,n-7),healthLate=Math.max(0,healthMinute-7),hpMultiplier=1+.35*healthLate+.12*healthLate*healthLate;
+  for(const key of ['normalHp','eliteHp','bossHp'])result[key]=Math.round(result[key]*hpMultiplier);
+  result.damageScale*=1+.15*late+.05*late*late;
+  if(n>10){
+   const elapsed=n-10,whole=Math.floor(elapsed),fraction=elapsed-whole;
+   // Solo hex normal enemies gain 30k, then 40k, 50k... per minute.
+   // Scale from the ten-minute baseline so mode/team and enemy ratios stay intact.
+   const extra=(30000*whole+5000*whole*(whole-1)+(30000+10000*whole)*fraction)/1.2;
+   const multiplier=1+extra/difficulty(1,600,1,'endless').normalHp;
+   for(const key of ['normalHp','eliteHp','bossHp'])result[key]=Math.round(result[key]*multiplier);
+  }
+ }
  if(mode==='hex'){const hpMultiplier=1+.2*clamp((time-120)/180,0,1);for(const key of ['normalHp','eliteHp','bossHp'])result[key]=Math.round(result[key]*hpMultiplier);result.damageScale*=1.2;}
  return result;
 }

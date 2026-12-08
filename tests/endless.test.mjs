@@ -32,10 +32,10 @@ test('攻击和攻速按当前值占上限比例递减，突破后同一成长�
 test('突破门按固定节奏提供两种上限选择，主标题显示随机成长值',()=>{
  const s=createState(['solo'],1,'endless');let breaks=0;
  for(let i=0;i<30;i++){s.time=1+i*6;const g=rollGate(s,()=>.5);if(g.breakthrough){breaks++;assert.deepEqual([g.left.kind,g.right.kind].sort(),['critDamageCap','rateCap']);assert.equal(g.negative,false);}}
- assert.equal(breaks,4);
+ assert.equal(breaks,5);
  const campaign=createState();campaign.time=55;campaign.gateCount=9;assert.equal(rollGate(campaign,()=>.5).breakthrough,false);
  assert.equal(rollBuff('damage',false,()=>.5,'endless').label,'攻击成长 +60');assert.ok(!rollBuff('rate',false,()=>.5,'endless').label.includes('%'));
- s.time=30;s.gateCount=6;assert.equal(rollGate(s,()=>0).negative,false);
+ s.time=30;s.gateCount=5;assert.equal(rollGate(s,()=>0).negative,false);
 });
 test('15人以后人数输出递减，高攻速依旧折算且画面实体有界',()=>{
  const s=createState(['solo'],1,'endless'),p=s.players[0];p.crew=15;assert.equal(squadPower(p),15);p.crew=115;assert.equal(squadPower(p),25);
