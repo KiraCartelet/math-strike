@@ -202,7 +202,7 @@ export function applyBuff(p,buff){
  const before=p[kind],beforeConverted=hexEffectiveDamage(p)*hexAttack(p);
  if(kind==='critChance'){const oldDamage=p.critDamage,overflow=addCritChance(p,value/100),label=p.critChance===before?'暴击率已达100%':`暴击率 +${percent(p.critChance-before)}`;return overflow>0?`${label} · 溢出转暴伤 +${percent(overflow)}${p.critDamage-oldDamage+1e-8<overflow?'（超出上限部分已储存）':''}`:label;}
  if(kind==='critDamage'){growCritDamage(p,p.critDamageCap*growthScale.critDamage*growthPoints(kind,value));return p.critDamage===before?(p.endless?'暴伤成长已储存 · 突破后生效':'暴伤已达当前上限'):`暴击伤害 +${percent(p.critDamage-before)}`;}
- if(kind==='critDamageCap'){const old=p.critDamage;p.critDamageCap=Math.min(1e100,p.critDamageCap+value);p.critDamage=Math.min(p.critDamageCap,p.critDamage+.1*factor);const bank=p.critDamageGrowth;p.critDamageGrowth=0;if(bank>0)growCritDamage(p,bank);return `${label} · 暴伤 +${percent(p.critDamage-old)}`;}
+ if(kind==='critDamageCap'){const old=p.critDamage;p.critDamageCap=Math.min(1e100,p.critDamageCap+value);p.critDamage=Math.min(p.critDamageCap,p.critDamage+.05*factor);const bank=p.critDamageGrowth;p.critDamageGrowth=0;if(bank>0)growCritDamage(p,bank);return `${label} · 暴伤 +${percent(p.critDamage-old)}`;}
  const bonusStat=kind==='damageCap'?'damage':kind==='rateCap'?'rate':null;
  const beforeBonus=bonusStat?p[bonusStat]:0;
  let healthGain=0;
