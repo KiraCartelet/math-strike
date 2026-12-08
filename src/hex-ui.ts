@@ -7,8 +7,11 @@ export function setupHexUI({getState,onOpen,onHome}:{getState:()=>any;onOpen:()=
  }
  function pick(id:string){if(chooseHex(getState(),id)){panel.close();lastOffers='';}}
  panel.addEventListener('cancel',e=>e.preventDefault());document.addEventListener('keydown',e=>{if(!panel.open||Array.from(document.querySelectorAll('dialog[open]')).some(d=>d!==panel))return;if(e.key==='Escape'){e.preventDefault();e.stopPropagation();}if(e.key==='1'||e.key==='2'){e.preventDefault();e.stopPropagation();const id=getState().hexMode?.offers[Number(e.key)-1];if(id)pick(id);}});panel.addEventListener('close',()=>{restore();restore=()=>{};focus?.focus();});
- return {isOpen:()=>panel.open,sync(active:boolean){const s=getState(),enabled=active&&s.mode==='hex';build.hidden=!enabled;
-  if(enabled){const p=s.players[0],key=p.hex.owned.join('|');if(key!==lastBuild||!build.innerHTML){lastBuild=key;build.innerHTML=`<details><summary>海克斯构筑 · ${s.hexMode.picks} / 6 次 · ${p.hex.owned.length} 项</summary>${p.hex.owned.length?p.hex.owned.map((id:string)=>{const h=hexById(id)!;return `<div class="hex-owned"><strong style="color:${hexTiers[h.tier].color}">${h.name}</strong><span class="hex-tier hex-tier-${h.tier}">${hexTiers[h.tier].name}</span><p>${h.description}</p></div>`;}).join(''):'<p>选择首个强化，开启你的构筑。</p>'}</details>`;}}
+ return {isOpen:()=>panel.open,sync(active:boolean){const s=getState(),enabled=active&&s.mode==='hex',hasBuild=s.mode==='hex';
+  build.closest('.hex-sidebar')?.classList.toggle('has-build',hasBuild);
+  const p=s.players[0],key=hasBuild?`${s.hexMode.picks}:${p.hex.owned.join('|')}`:'menu';
+  if(key!==lastBuild||!build.innerHTML){lastBuild=key;build.innerHTML=hasBuild?`<p class="hex-build-count">${p.hex.owned.length} 项强化 · 已选 ${s.hexMode.picks} / 6 次</p><div class="hex-build-list">${p.hex.owned.length?p.hex.owned.map((id:string)=>{const h=hexById(id)!;return `<details class="hex-build-card" data-owned-hex="${id}" style="--hex-color:${hexTiers[h.tier].color}"><summary><span class="hex-tier hex-tier-${h.tier}">${hexTiers[h.tier].name}</span><strong>${h.name}</strong><span class="hex-build-tag">${h.tag}</span></summary><p>${h.description}</p></details>`;}).join(''):'<p class="hex-build-empty">选择首个强化后，会显示在这里。</p>'}</div>`:'<p class="hex-build-empty">进入「海克斯无尽」，在这里查看本局已获得的强化。</p>';}
+
   const offers=enabled&&s.hexMode.offers.length;if(offers){if(!panel.open){focus=document.activeElement as HTMLElement;restore=onOpen();render();panel.showModal();}else if(lastOffers!==s.hexMode.offers.join('|'))render();}else if(panel.open)panel.close();
  }};
 }
