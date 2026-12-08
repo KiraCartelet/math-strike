@@ -46,7 +46,7 @@ export function rollBuff(kind,negative=false,rng=Math.random,mode='campaign'){
  if(negative)throw new Error('Negative buffs have been removed');
  const type=[...gateTypes,...breakthroughTypes].find(t=>t.kind===kind);if(!type)throw new Error('Unknown buff kind');
  if(kind==='critChance'){const value=5+Math.min(10,Math.floor(rng()*11));return {...type,value,negative:false,label:`暴击率 +${value}%`};}
- if(kind==='critDamage'){const value=12+Math.min(18,Math.floor(rng()*19));return {...type,value,negative:false,label:growthLabel(kind,value)};}
+ if(kind==='critDamage'){const grade=20+Math.min(80,Math.floor(rng()*81)),value=12+(grade-20)*18/80;return {...type,value,negative:false,label:growthLabel(kind,value)};}
  if(kind==='critDamageCap')return {...type,value:.5,negative:false,label:'暴伤上限 +50%'};
  if(kind==='damageCap'||kind==='rateCap'){const value=kind==='damageCap'?20:1.5;return {...type,value,negative:false,label:`${kind==='damageCap'?'伤害':'攻速'}上限 +${value}`};}
  if(isEndless(mode)&&['damage','rate'].includes(kind)){
@@ -59,7 +59,7 @@ export function rollBuff(kind,negative=false,rng=Math.random,mode='campaign'){
 }
 export function rollGate(s,rng=Math.random,ritual=false){
  const first=!ritual&&s.gateCount===0;
- const breakthrough=!ritual&&isEndless(s.mode)&&s.time>=30&&(s.gateCount+1)%5===0;
+ const breakthrough=!ritual&&isEndless(s.mode)&&s.time>=30&&(s.gateCount+1)%7===0;
  let kinds;
  if(breakthrough){const a=pick(breakthroughTypes,rng).kind;kinds=[a,pick(breakthroughTypes.filter(t=>t.kind!==a),rng).kind];}
  else if(first){kinds=rng()<.5?['crew','damage']:['damage','crew'];}
@@ -177,10 +177,11 @@ export function squadOffsets(crew){
 // Growth is relative to today's cap, so a breakthrough restores growth potential.
 const gainText=(before,after)=>{const visible=Math.abs(Number(after.toFixed(1))-Number(before.toFixed(1)));return visible>0?visible.toFixed(1):'<0.1';};
 const growthPoints=(kind,value)=>10+.9*growthDisplay(kind,value);
+const growthScale={damage:.207,rate:.322,critDamage:(.207+.322)/2};
 function growStat(p,stat,points){
  const cap=p[stat+'Cap'],bank=stat+'Growth';
  const ratio=clamp(p[stat]/cap,0,1);
- const amount=cap*(stat==='damage'?.207:.322)*(points/100)*(1-ratio)**.75;
+ const amount=cap*growthScale[stat]*(points/100)*(1-ratio)**.75;
  const actual=Math.min(cap-p[stat],amount);
  p[stat]=clamp(p[stat]+actual,stat==='damage'?6:2,cap);
  const consumed=amount>0?points*actual/amount:0;
@@ -200,7 +201,7 @@ export function applyBuff(p,buff){
  const label=factor>1?breakthroughLabel(kind,value)+' · 回响×1.5':buff.label;
  const before=p[kind],beforeConverted=hexEffectiveDamage(p)*hexAttack(p);
  if(kind==='critChance'){const oldDamage=p.critDamage,overflow=addCritChance(p,value/100),label=p.critChance===before?'暴击率已达100%':`暴击率 +${percent(p.critChance-before)}`;return overflow>0?`${label} · 溢出转暴伤 +${percent(overflow)}${p.critDamage-oldDamage+1e-8<overflow?'（超出上限部分已储存）':''}`:label;}
- if(kind==='critDamage'){growCritDamage(p,value);return p.critDamage===before?(p.endless?'暴伤成长已储存 · 突破后生效':'暴伤已达当前上限'):`暴击伤害 +${percent(p.critDamage-before)}`;}
+ if(kind==='critDamage'){growCritDamage(p,p.critDamageCap*growthScale.critDamage*growthPoints(kind,value));return p.critDamage===before?(p.endless?'暴伤成长已储存 · 突破后生效':'暴伤已达当前上限'):`暴击伤害 +${percent(p.critDamage-before)}`;}
  if(kind==='critDamageCap'){const old=p.critDamage;p.critDamageCap=Math.min(1e100,p.critDamageCap+value);p.critDamage=Math.min(p.critDamageCap,p.critDamage+.1*factor);const bank=p.critDamageGrowth;p.critDamageGrowth=0;if(bank>0)growCritDamage(p,bank);return `${label} · 暴伤 +${percent(p.critDamage-old)}`;}
  const bonusStat=kind==='damageCap'?'damage':kind==='rateCap'?'rate':null;
  const beforeBonus=bonusStat?p[bonusStat]:0;
