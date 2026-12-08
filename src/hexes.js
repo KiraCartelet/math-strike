@@ -107,7 +107,7 @@ export function hexDamage(s,p,e,b,damage){
  if(hasHex(p,'giant')&&(e.boss||e.r>20))damage*=1.2;
  const guaranteed=p.hex?.inferno>0&&e.hp/e.maxHp<=.3,chance=Math.max(0,Math.min(1,p.critChance||0));
  const allowed=!b.proc&&(!b.skill||hasHex(p,'jewel')||guaranteed);
- if(allowed&&(guaranteed||(chance>=1||(chance>0&&Math.random()<chance)))){damage*=Math.max(1,p.critDamage||1.5);if((p.critFxCooldown||0)<=0){s.effects.push({id:++s.serial,x:e.x,y:e.y-30,text:'暴击',color:0xffe18f,life:.6});p.critFxCooldown=.25;}}
+ if(allowed&&(guaranteed||(chance>=1||(chance>0&&Math.random()<chance)))){damage*=Math.max(1,p.critDamage||1.75);if((p.critFxCooldown||0)<=0){s.effects.push({id:++s.serial,x:e.x,y:e.y-30,text:'暴击',color:0xffe18f,life:.6});p.critFxCooldown=.25;}}
  return damage;
 }
 export function hexHeal(p,dealt){

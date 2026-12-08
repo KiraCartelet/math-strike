@@ -1,15 +1,15 @@
 import {hasHex,initHexMode,hexUltimate,hexOutput,hexAttack,hexEffectiveDamage,hexEffectiveRate,addCritChance,hexCooldown,hexGate,hexBossKill,hexTick,hexAbsorb,hexLethal,hexDamage,hexHeal,hexOnHit} from './hexes.js';
 export const isEndless=mode=>mode==='endless'||mode==='hex';
 export const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
-export function player(id,index=0){return {id,x:index?310:170,y:665,hp:100,maxHp:100,damage:10,rate:3,crew:1,shield:0,hurtCooldown:0,shot:0,fireInterval:1/3,kills:0,evolution:1,powerTime:0,spreadTime:0,barrierTime:0,barrier:0,lifesteal:0,healBudget:0,endless:false,damageGrowth:0,rateGrowth:0,damageCap:200,rateCap:12,critChance:0,critDamage:1.5,critDamageCap:2.5,critDamageGrowth:0,critFxCooldown:0,weapon:'rifle',weaponLevels:{rifle:1,missile:0,rail:0},masteryCooldown:0,switchTime:0};}
+export function player(id,index=0){return {id,x:index?310:170,y:665,hp:100,maxHp:100,damage:10,rate:3,crew:1,shield:0,hurtCooldown:0,shot:0,fireInterval:1/3,kills:0,evolution:1,powerTime:0,spreadTime:0,barrierTime:0,barrier:0,lifesteal:0,healBudget:0,endless:false,damageGrowth:0,rateGrowth:0,damageCap:200,rateCap:12,critChance:0,critDamage:1.75,critDamageCap:2.5,critDamageGrowth:0,critFxCooldown:0,weapon:'rifle',weaponLevels:{rifle:1,missile:0,rail:0},masteryCooldown:0,switchTime:0};}
 export function createState(ids=['solo'],stage=1,mode='campaign'){if(mode==='hex'&&ids.length!==1)throw new Error('海克斯无尽暂仅支持单人');const s={mode,nextBoss:isEndless(mode)?60:40,bossKills:0,stage,time:0,status:'playing',players:ids.map((id,i)=>({...player(id,i),endless:isEndless(mode),damageCap:isEndless(mode)?40:200,rateCap:isEndless(mode)?6:12})),enemies:[],bullets:[],gates:[],effects:[],score:0,spawn:0,gate:1,serial:0,gateCount:0,items:[],itemTimer:7,lastItemKind:null,bossSpawned:false,weaponTimer:60,weaponChoices:[]};if(mode==='hex')initHexMode(s);return s;}
 // 继承额外成长的30%；人数向上取整保留骨干，小队总开局输出最多为初始值5.5倍。
 export function carryStats(p){
  const crew=1+Math.min(4,Math.ceil(Math.max(0,p.crew-1)*.3));
  const damageBonus=Math.min(40,Math.max(0,p.damage-10)*.3);
  const rateBonus=Math.min(3,Math.max(0,p.rate-3)*.3);
- const chanceBonus=Math.min(.3,Math.max(0,p.critChance||0)*.3),critBonus=Math.min(.3,Math.max(0,(p.critDamage||1.5)-1.5)*.3);
- const power=t=>(1+damageBonus*t/10)*(1+rateBonus*t/3)*(1+chanceBonus*t*(.5+critBonus*t));
+ const chanceBonus=Math.min(.3,Math.max(0,p.critChance||0)*.3),critBonus=Math.min(.3,Math.max(0,(p.critDamage||1.75)-1.75)*.3);
+ const power=t=>(1+damageBonus*t/10)*(1+rateBonus*t/3)*(1+chanceBonus*t*(.75+critBonus*t));
  const budget=5.5/crew;
  let lo=0,hi=1;
  if(power(1)<=budget)lo=1;
@@ -19,7 +19,7 @@ export function carryStats(p){
  }
  return {crew,damage:Math.floor((10+damageBonus*lo)*1000+1e-8)/1000,
   rate:Math.floor((3+rateBonus*lo)*1000+1e-8)/1000,
-  shield:Math.min(.15,Math.max(0,p.shield)*.3),critChance:Math.floor(chanceBonus*lo*1e6)/1e6,critDamage:1.5+Math.floor(critBonus*lo*1e6)/1e6};
+  shield:Math.min(.15,Math.max(0,p.shield)*.3),critChance:Math.floor(chanceBonus*lo*1e6)/1e6,critDamage:1.75+Math.floor(critBonus*lo*1e6)/1e6};
 }
 export function advanceState(previous){
  const won=previous.status==='won';
@@ -47,7 +47,7 @@ export function rollBuff(kind,negative=false,rng=Math.random,mode='campaign'){
  const type=[...gateTypes,...breakthroughTypes].find(t=>t.kind===kind);if(!type)throw new Error('Unknown buff kind');
  if(kind==='critChance'){const value=5+Math.min(10,Math.floor(rng()*11));return {...type,value,negative:false,label:`暴击率 +${value}%`};}
  if(kind==='critDamage'){const grade=20+Math.min(80,Math.floor(rng()*81)),value=12+(grade-20)*18/80;return {...type,value,negative:false,label:growthLabel(kind,value)};}
- if(kind==='critDamageCap')return {...type,value:.5,negative:false,label:'暴伤上限 +50%'};
+ if(kind==='critDamageCap')return {...type,value:.3,negative:false,label:'暴伤上限 +30%'};
  if(kind==='damageCap'||kind==='rateCap'){const value=kind==='damageCap'?20:1.5;return {...type,value,negative:false,label:`${kind==='damageCap'?'伤害':'攻速'}上限 +${value}`};}
  if(isEndless(mode)&&['damage','rate'].includes(kind)){
   const grade=20+Math.min(80,Math.floor(rng()*81)),value=kind==='damage'?1+(15+(grade-20)*50/80)/100:15+(grade-20)*35/80;
@@ -189,7 +189,7 @@ function growStat(p,stat,points){
 }
 const percent=n=>Math.abs(n*100)>=1e6?(n*100).toExponential(1)+'%':Number((n*100).toFixed(1))+'%';
 function growCritDamage(p,points){
- const span=Math.max(.01,p.critDamageCap-1.5),ratio=clamp((p.critDamage-1.5)/span,0,1);
+ const span=Math.max(.01,p.critDamageCap-1.75),ratio=clamp((p.critDamage-1.75)/span,0,1);
  const amount=points/100*(1-ratio)**.75,actual=Math.max(0,Math.min(p.critDamageCap-p.critDamage,amount));
  p.critDamage+=actual;
  if(p.endless)p.critDamageGrowth=Math.min(1e100,p.critDamageGrowth+(amount>0?points*(1-actual/amount):points));
