@@ -10,7 +10,7 @@ function grant(s,id){s.hexMode.offers=[id];assert.ok(chooseHex(s,id));s.hexMode.
 test('所有模式初始暴击率0、暴伤175%、当前上限250%，原始角色一致',()=>{for(const mode of ['campaign','endless','hex']){const p=createState(['solo'],1,mode).players[0];assert.equal(p.critChance,0);assert.equal(p.critDamage,1.75);assert.equal(p.critDamageCap,2.5);assert.equal(p.critDamageGrowth,0);}assert.equal(player('a').critDamage,1.75);});
 test('暴击率5到15每整数等概率，暴伤20到100每档等概率',()=>{for(const [kind,min,count] of [['critChance',5,11],['critDamage',20,81]]){const values=[];for(let i=0;i<count;i++){const b=rollBuff(kind,false,()=>(i+.5)/count);values.push(kind==='critChance'?b.value:Number(b.label.match(/\+(\d+)$/)[1]));}assert.deepEqual(values,Array.from({length:count},(_,i)=>min+i));}assert.equal(rollBuff('critDamage',false,()=>0).label,'暴伤成长 +20');assert.equal(rollBuff('critDamage',false,()=>1).label,'暴伤成长 +100');});
 test('暴击率按百分点相加且最高100%，接近上限预览显示实际收益',()=>{const p=player('a');for(const value of [5,10,15])applyBuff(p,{kind:'critChance',value});near(p.critChance,.3);p.critChance=.95;const b=rollBuff('critChance',false,()=>.99);const old=structuredClone(p),preview=buffPreview(p,b);assert.deepEqual(p,old);assert.match(preview.detail,/实际 \+5%.*95%→100%/);applyBuff(p,b);assert.equal(p.critChance,1);applyBuff(p,b);assert.equal(p.critChance,1);assert.match(buffPreview(p,b).detail,/100%/);});
-test('暴伤越接近上限成长越小，满额储存，突破增加30上限并释放成长',()=>{const a=quiet('endless').players[0],b=structuredClone(a);b.critDamage=2.4;applyBuff(a,{kind:'critDamage',value:21});applyBuff(b,{kind:'critDamage',value:21});near(a.critDamage,2.1732);assert.ok(b.critDamage-2.4<.2);assert.ok(b.critDamage<2.5);b.critDamage=2.5;applyBuff(b,{kind:'critDamage',value:25});near(b.critDamageGrowth,53.03225);const gate=rollBuff('critDamageCap'),old=structuredClone(b);assert.match(buffPreview(b,gate).detail,/实际/);assert.deepEqual(b,old);applyBuff(b,gate);near(b.critDamageCap,2.8);assert.ok(b.critDamage>2.6&&b.critDamage<=2.8);assert.ok(b.critDamageGrowth<53.03225);const c=quiet('endless').players[0];applyBuff(c,gate);near(c.critDamage,1.8);});
+test('暴伤越接近上限成长越小，满额储存，突破增加30上限并释放成长',()=>{const a=quiet('endless').players[0],b=structuredClone(a);b.critDamage=2.4;applyBuff(a,{kind:'critDamage',value:21});applyBuff(b,{kind:'critDamage',value:21});near(a.critDamage,1.87696);assert.ok(b.critDamage-2.4<.2);assert.ok(b.critDamage<2.5);b.critDamage=2.5;applyBuff(b,{kind:'critDamage',value:25});near(b.critDamageGrowth,15.909675);const gate=rollBuff('critDamageCap'),old=structuredClone(b);assert.match(buffPreview(b,gate).detail,/实际/);assert.deepEqual(b,old);applyBuff(b,gate);near(b.critDamageCap,2.8);assert.ok(b.critDamage>2.55&&b.critDamage<2.8);assert.ok(b.critDamageGrowth<15.909675);const c=quiet('endless').players[0];applyBuff(c,gate);near(c.critDamage,1.8);});
 test('暴伤上限提高后恢复成长空间，普通闯关不会超过固定上限',()=>{const p=quiet('endless').players[0];p.critDamage=2.4;const low=structuredClone(p),high={...p,critDamageCap:3};applyBuff(low,{kind:'critDamage',value:20});applyBuff(high,{kind:'critDamage',value:20});assert.ok(high.critDamage-p.critDamage>low.critDamage-p.critDamage);const c=player('a');for(let i=0;i<100;i++)applyBuff(c,{kind:'critDamage',value:25});near(c.critDamage,2.5);assert.equal(c.critDamageGrowth,0);});
 test('三种模式常规命中使用相同暴率和暴伤；0%不暴击、100%必暴击',t=>{t.mock.method(Math,'random',()=>0);for(const mode of ['campaign','endless','hex']){const s=quiet(mode),p=s.players[0];near(hit(s),20);p.critChance=1;p.critDamage=2.5;near(hit(s),50);} });
 test('概率边界正确，100%不依赖随机数，触发伤害不会二次暴击',t=>{let r=.049;t.mock.method(Math,'random',()=>r);const s=quiet(),p=s.players[0];p.critChance=.05;near(hit(s),35);r=.05;near(hit(s),20);p.critChance=1;r=1;near(hit(s),35);near(hit(s,{proc:true}),20);});
@@ -27,3 +27,20 @@ test('三类上限等概率抽二且不重复，零暴率/未满额/双人均无
 
 test('初始175%用于真实暴击，基础暴伤不会被额外继承',()=>{const s=quiet(),p=s.players[0];p.critChance=1;near(hit(s),35);const base=carryStats(player('base'));near(base.critDamage,1.75);});
 test('暴伤突破每次30个百分点，回响45，预览与结算及即时增量一致',()=>{for(const echo of [false,true]){const s=quiet('hex'),p=s.players[0];if(echo)grant(s,'echo');for(let i=1;i<=3;i++){const b=rollBuff('critDamageCap'),before=structuredClone(p),preview=buffPreview(p,b);assert.equal(b.value,.3);assert.equal(preview.label,echo?'暴伤上限 +45% · 回响×1.5':'暴伤上限 +30%');assert.deepEqual(p,before);applyBuff(p,b);near(p.critDamageCap,2.5+i*(echo?.45:.3));near(p.critDamage,1.75+i*(echo?.075:.05));}}});
+
+
+test('99暴伤成长保持温和：起步约加19.7点，225%时约加8.6点且预览一致',()=>{
+ for(const mode of ['campaign','endless','hex'])for(const [current,min,max] of [[1.75,.196,.197],[2.25,.086,.087],[2.4,.043,.044]]){
+  const p=createState(['solo'],1,mode).players[0];p.critDamage=current;
+  const buff=rollBuff('critDamage',false,()=>79.5/81,mode),before=structuredClone(p),preview=buffPreview(p,buff);
+  assert.equal(buff.label,'暴伤成长 +99');assert.deepEqual(p,before);applyBuff(p,buff);
+  const gain=p.critDamage-current;assert.ok(gain>min&&gain<max);assert.ok(p.critDamage<2.5);assert.equal(p.critDamageGrowth,0);
+  assert.ok(preview.detail.includes(`实际 +${Number((gain*100).toFixed(1))}%`));
+ }
+});
+test('多次高档暴伤仍渐进成长，突破扩容恢复收益且储存单位不重复放大',()=>{
+ const p=createState(['solo'],1,'endless').players[0],buff=rollBuff('critDamage',false,()=>1);
+ let previous=Infinity;for(let i=0;i<4;i++){const before=p.critDamage;applyBuff(p,buff);const gain=p.critDamage-before;assert.ok(gain>0&&gain<previous);previous=gain;assert.ok(p.critDamage<2.5);}
+ const low={...p},high={...p};applyBuff(high,rollBuff('critDamageCap'));const before=high.critDamage;applyBuff(low,buff);applyBuff(high,buff);assert.ok(high.critDamage-before>low.critDamage-p.critDamage);
+ p.critDamage=2.5;p.critDamageGrowth=0;applyBuff(p,buff);near(p.critDamageGrowth,19.8375);applyBuff(p,rollBuff('critDamageCap'));assert.ok(p.critDamage>2.55&&p.critDamage<2.8);assert.ok(p.critDamageGrowth<19.8375);
+});
