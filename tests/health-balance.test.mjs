@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {difficulty,createState,step,weaponDps} from '../src/simulation.js';
+import {chooseHex} from '../src/hexes.js';
+const source=execFileSync('git',['show','d0593c0:src/simulation.js'],{encoding:'utf8'}).replace("'./hexes.js'",JSON.stringify(new URL('../src/hexes.js',import.meta.url).href));
+const previous=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+const hpKeys=['normalHp','eliteHp','bossHp'];
+test('全模式全时段三类敌人生命恰为上一版90%，后期增量只缩减一次，非生命属性保持',()=>{for(const mode of ['campaign','endless','hex'])for(const count of [1,2])for(const stage of [1,5,20])for(const time of [0,6,40,120,300,420,599.99,600,600.01,630,660,720,900,1200,1800,86400]){const now=difficulty(stage,time,count,mode),old=previous.difficulty(stage,time,count,mode);for(const key of Object.keys(old))assert.equal(now[key],hpKeys.includes(key)?Math.max(1,Math.round(old[key]*.9)):old[key],`${mode}/${count}/${stage}/${time}/${key}`);}});
+test('实际刷出的普通怪、精英与Boss使用降低后的当前及最大生命',t=>{let random=.999;t.mock.method(Math,'random',()=>random);for(const mode of ['campaign','endless','hex'])for(const time of [0,60,600,900])for(const r of [0,.999]){random=r;const s=createState(['solo'],1,mode);if(s.hexMode){s.hexMode.offers=[];s.hexMode.nextAt=Infinity;}s.time=time;s.nextBoss=time;s.spawn=0;s.gate=s.itemTimer=s.weaponTimer=99999;s.players[0].shot=99999;step(s,.01);const old=previous.difficulty(1,s.time,1,mode);for(const e of s.enemies){const key=e.boss?'bossHp':e.r>20?'eliteHp':'normalHp';assert.equal(e.maxHp,Math.round(old[key]*.9));assert.equal(e.hp,e.maxHp);}}});
+test('歌利亚按已有最大生命增加50%并补等量当前生命，保留15%攻击且不可重复',()=>{const s=createState(['solo'],1,'hex'),p=s.players[0];p.maxHp=200;p.hp=60;const before=weaponDps(p);s.hexMode.offers=['titan'];assert.ok(chooseHex(s,'titan'));assert.equal(p.maxHp,300);assert.equal(p.hp,160);assert.ok(Math.abs(weaponDps(p)/before-1.15)<1e-8);s.hexMode.offers=['titan'];assert.equal(chooseHex(s,'titan'),false);assert.equal(p.maxHp,300);assert.equal(p.hp,160);});

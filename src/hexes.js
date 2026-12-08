@@ -6,7 +6,7 @@ export const hexCatalog=[
  {id:'icathia',tier:'silver',stats:{},name:'艾卡西亚的陷落',tag:'生命 · 灼烧',color:'#c7a0ff',description:'每0.5秒灼烧自身100范围内最多12个敌人。伤害随武器输出和最大生命成长，适合护盾、减伤构筑。'},
  {id:'ultimate',tier:'gold',stats:{},name:'终极蜕变',tag:'武器 · 进化',color:'#f8d987',description:'当前武器立即满级并进化：步枪狙击追加半伤第二枪；导弹处决锁定2个目标、范围+25%；轨道枪穿透+2、扫射变宽。切枪后进化保留。'},
  {id:'jewel',tier:'prismatic',stats:{critChance:.50,critDamage:.50},name:'珠光护手',tag:'暴击 · 技能',color:'#f4b3ff',description:'获得50个百分点暴击率和50个百分点暴伤，满级技能可以暴击；超过100%的暴击率按1:1转为暴伤，暴伤超过当前上限时储存，突破后释放。附加触发不重复暴击。'},
- {id:'titan',tier:'prismatic',stats:{attack:.15},name:'歌利亚巨人',tag:'生命 · 防线',color:'#99dfad',description:'攻击提高15%，最大生命提高35%，立即补足增加的生命；吸血每秒恢复上限、护盾及灼烧光环随生命联动提升。'},
+ {id:'titan',tier:'prismatic',stats:{attack:.15},name:'歌利亚巨人',tag:'生命 · 防线',color:'#99dfad',description:'攻击提高15%，最大生命提高50%，立即补足增加的生命；吸血每秒恢复上限、护盾及灼烧光环随生命联动提升。'},
  {id:'blood',tier:'silver',stats:{},name:'鲜血护盾',tag:'吸血 · 转化',color:'#ff9ca9',description:'吸血+3%（仍受15%上限限制）。满血时将50%溢出吸血转为护盾，最多储存20%最大生命，与突破回响共用额度。'},
  {id:'compound',tier:'gold',stats:{},name:'复利引擎',tag:'数学 · 成长',color:'#77efc5',description:'正向攻击、攻速门的成长收益提高20%；队友门额外增加1人。属性上限仍有效。'},
  {id:'echo',tier:'prismatic',stats:{},name:'突破回响',tag:'上限 · 护盾',color:'#ffe18f',description:'上限突破的上限增量与即时属性增量提高至1.5倍；同时回复10%最大生命并获得15%最大生命护盾，共享护盾上限20%。'},
@@ -38,7 +38,7 @@ export function rollHexChoices(s,rng=Math.random,exclude=[],tier=null){
 }
 export function initHexMode(s){s.players[0].hex=makeHexPlayer();s.hexMode={offers:[],picks:0,rerolls:2,nextAt:120,tier:null,used:[],lastGranted:[],upgradeFrom:null,bonusGates:0};s.hexMode.offers=rollHexChoices(s);}
 function grantHex(p,id){const h=p.hex;h.owned.push(id);
- if(id==='titan'){const gain=Math.round(p.maxHp*.35);p.maxHp+=gain;p.hp+=gain;}
+ if(id==='titan'){const gain=Math.round(p.maxHp*.5);p.maxHp+=gain;p.hp+=gain;}
  if(id==='jewel'){addHexCritDamage(p,.5);addCritChance(p,.5);}
  if(id==='critical'){addHexCritDamage(p,.25);addCritChance(p,.5);}
  if(id==='blood')p.lifesteal=Math.min(.15,p.lifesteal+.03);

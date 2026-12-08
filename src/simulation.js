@@ -259,6 +259,11 @@ export function buffPreview(p,buff){
 }
 // 固定时间曲线：玩家拿到强力增益后仍能享受优势，敌人不会按当前战力追涨。
 export function difficulty(stage,time,playerCount=1,mode='campaign'){
+ const result=baseDifficulty(stage,time,playerCount,mode);
+ for(const key of ['normalHp','eliteHp','bossHp'])result[key]=Math.max(1,Math.round(result[key]*.9));
+ return result;
+}
+function baseDifficulty(stage,time,playerCount=1,mode='campaign'){
  const progress=clamp((time-6)/34,0,1);
  const n=isEndless(mode)?Math.max(0,time/60):Math.max(0,stage-1);
  // Keep the original health curve through minute ten; later gains are additive.
@@ -290,7 +295,7 @@ export function difficulty(stage,time,playerCount=1,mode='campaign'){
    // Solo hex normal enemies gain 30k, then 40k, 50k... per minute.
    // Scale from the ten-minute baseline so mode/team and enemy ratios stay intact.
    const extra=(30000*whole+5000*whole*(whole-1)+(30000+10000*whole)*fraction)/1.2;
-   const multiplier=1+extra/difficulty(1,600,1,'endless').normalHp;
+   const multiplier=1+extra/baseDifficulty(1,600,1,'endless').normalHp;
    for(const key of ['normalHp','eliteHp','bossHp'])result[key]=Math.round(result[key]*multiplier);
   }
  }

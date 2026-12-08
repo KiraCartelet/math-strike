@@ -176,9 +176,9 @@ test('10分钟满减伤仍可承受两次Boss碰撞级伤害，第三次及连�
 
 test('240秒前曲线保持，300秒后血量平滑增长并显著缓和，无突跳或停涨',()=>{
  const at=t=>difficulty(1,t,1,'endless');
- assert.equal(at(180).normalHp,972);assert.equal(at(240).normalHp,2243);assert.equal(at(240).bossHp,32602);
+ assert.equal(at(180).normalHp,875);assert.equal(at(240).normalHp,2019);assert.equal(at(240).bossHp,29342);
  const five=at(300),six=at(360),ten=at(600);
- assert.ok(five.normalHp>=3500&&five.normalHp<4000);assert.ok(five.bossHp<55000);
+ assert.ok(five.normalHp>=3150&&five.normalHp<3600);assert.ok(five.bossHp<55000);
  assert.ok(six.normalHp/five.normalHp<1.65);assert.ok(six.bossHp/five.bossHp<1.65);
  assert.ok(ten.bossHp>900000&&ten.bossHp<1100000);assert.ok(ten.bossHp>six.bossHp);
  for(let t=241;t<=1200;t++){const a=at(t-1),b=at(t);assert.ok(b.normalHp>=a.normalHp&&b.bossHp>=a.bossHp);assert.ok(b.bossHp/a.bossHp<1.015);}
